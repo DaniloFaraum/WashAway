@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { separarPedidos } from '../features/pedidos/separarPedidos'
 import type { PedidoCliente } from '../features/pedidos/service/pedidos.model'
+import { normalizeSinal } from '../features/pedidos/service/sinal.model'
 
 function pedido(overrides: Partial<PedidoCliente>): PedidoCliente {
   return {
@@ -11,6 +12,8 @@ function pedido(overrides: Partial<PedidoCliente>): PedidoCliente {
     duracaoMinutos: 30,
     veiculo: null,
     servicos: [],
+    fotos: [],
+    sinal: normalizeSinal(undefined, 'p', 50),
     lavaRapido: { id: 'lr1', nome: 'Lava', endereco: null },
     quando: 'proximo',
     statusAlteradoEm: null,

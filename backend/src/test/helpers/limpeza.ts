@@ -22,6 +22,8 @@ const porIds = (ids: string[]): PorIds => ({ where: { id: { in: ids } } })
 // Modelo novo (ex.: cliente no I1, veiculo no I3) = uma linha aqui.
 const REMOVEDORES = {
   solicitacaoExclusao: (ids: string[]) => prisma.solicitacaoExclusao.deleteMany(porIds(ids)),
+  fotoPedido: (ids: string[]) => prisma.fotoPedido.deleteMany(porIds(ids)),
+  pagamentoSinal: (ids: string[]) => prisma.pagamentoSinal.deleteMany(porIds(ids)),
   pedido: (ids: string[]) => prisma.pedido.deleteMany(porIds(ids)),
   intercorrencia: (ids: string[]) => prisma.intercorrencia.deleteMany(porIds(ids)),
   servico: (ids: string[]) => prisma.servico.deleteMany(porIds(ids)),

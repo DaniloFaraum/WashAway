@@ -172,6 +172,7 @@ async function main() {
   await prisma.contrato.create({ data: CONTRATO_MOCK })
 
   // Pedidos antes dos serviços/clientes (PedidoServico sai junto, cascade).
+  await prisma.fotoPedido.deleteMany()
   await prisma.pedido.deleteMany()
   await prisma.intercorrencia.deleteMany()
   await prisma.servico.deleteMany()

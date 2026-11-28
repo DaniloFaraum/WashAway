@@ -11,7 +11,7 @@ import { useNovoPedido } from '@/features/pedidos/useNovoPedido';
 import { formatarPlaca } from '@/features/veiculos/placa';
 import { useVeiculos } from '@/features/veiculos/useVeiculos';
 
-// Passo 1 do pedido (I13): o cliente escolhe um dos seus veículos (I3). Sem
+// Passo 2 do pedido (I13/I11): o cliente escolhe um dos seus veículos (I3). Sem
 // nenhum, atalho para cadastrar — o formulário volta para cá (router.back) e a
 // lista recarrega ao ganhar foco.
 export default function PedidoVeiculoScreen() {
@@ -48,7 +48,7 @@ export default function PedidoVeiculoScreen() {
 
   return (
     <SafeAreaView style={base.container}>
-      <CabecalhoDoPasso titulo="Qual veículo?" passo={1} />
+      <CabecalhoDoPasso titulo="Qual veículo?" passo={2} />
 
       {carregando ? (
         <ActivityIndicator color={colors.primary} size="large" style={{ marginTop: 40 }} />

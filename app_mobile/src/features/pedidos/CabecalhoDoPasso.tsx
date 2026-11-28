@@ -5,12 +5,24 @@ import { Pressable, Text, View } from 'react-native';
 import { colors } from '@/constants/colors';
 import { pedidoStyles as base } from './pedidoStyles';
 
-/** Topo das telas do fluxo do pedido (I13): voltar, título e "Passo N de 3". */
-export function CabecalhoDoPasso({ titulo, passo }: { titulo: string; passo?: number }) {
+export function CabecalhoDoPasso({
+  titulo,
+  passo,
+  totalPassos = 5,
+  onVoltar,
+}: {
+  titulo: string
+  passo?: number
+  totalPassos?: number
+  onVoltar?: () => void
+}) {
   const router = useRouter();
 
-  /** Aberta direto (link/refresh no web), sem tela anterior: vai para a Home. */
   function voltar() {
+    if (onVoltar) {
+      onVoltar();
+      return;
+    }
     if (router.canGoBack()) router.back();
     else router.replace('/');
   }
@@ -23,7 +35,7 @@ export function CabecalhoDoPasso({ titulo, passo }: { titulo: string; passo?: nu
         </Pressable>
         <Text style={base.titulo}>{titulo}</Text>
       </View>
-      <Text style={base.passo}>{passo ? `Passo ${passo} de 3` : ' '}</Text>
+      <Text style={base.passo}>{passo ? `Passo ${passo} de ${totalPassos}` : ' '}</Text>
     </>
   );
 }

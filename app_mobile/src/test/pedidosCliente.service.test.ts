@@ -58,6 +58,7 @@ describe('pedidos do cliente (app, I18)', () => {
       recusaVistaEm: null,
       lavaRapido: { nome: '', endereco: null },
       servicos: [],
+      fotos: [],
     })
   })
 

@@ -7,7 +7,7 @@ import { TEST_SERVER_PORT } from './testServerConfig'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const FIXTURE_SRC = path.resolve(__dirname, '../fixtures/lavaRapidos.db.json')
 const FIXTURE_TMP = path.resolve(__dirname, '../fixtures/.tmp-lavaRapidos.db.json')
-const JSON_SERVER_BIN = path.resolve(__dirname, '../../../node_modules/.bin/json-server')
+const JSON_SERVER_BIN = path.resolve(__dirname, '../../../node_modules/json-server/lib/bin.js')
 const PORT = TEST_SERVER_PORT
 
 async function waitForServer(url: string, timeoutMs = 10000): Promise<void> {
@@ -27,7 +27,7 @@ async function waitForServer(url: string, timeoutMs = 10000): Promise<void> {
 export default async function setup() {
   await copyFile(FIXTURE_SRC, FIXTURE_TMP)
 
-  const child = spawn(JSON_SERVER_BIN, ['--port', String(PORT), FIXTURE_TMP], {
+  const child = spawn(process.execPath, [JSON_SERVER_BIN, '--port', String(PORT), FIXTURE_TMP], {
     stdio: 'ignore',
   })
 

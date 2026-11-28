@@ -26,6 +26,10 @@ export function definirTokenDaSessao(token: string | null): void {
   tokenDaSessao = token
 }
 
+export function tokenAtual(): string | null {
+  return tokenDaSessao
+}
+
 /** Registra quem trata um 401 com token. Devolve a função que desfaz o registro. */
 export function registrarAoExpirarSessao(handler: () => void): () => void {
   aoExpirarSessao = handler

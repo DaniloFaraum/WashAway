@@ -17,7 +17,13 @@ describe('validarCriacaoPedido', () => {
   it('aceita o body completo e lê só os campos do pedido', () => {
     const resultado = validarCriacaoPedido({ ...BASE, precoTotal: 1, clienteId: 'outro' })
     expect(resultado).toEqual({
-      dados: { lavaRapidoId: 'lr', veiculoId: 'v', servicoIds: ['s1', 's2'], horario: new Date('2030-01-10T13:00:00Z') },
+      dados: {
+        lavaRapidoId: 'lr',
+        veiculoId: 'v',
+        servicoIds: ['s1', 's2'],
+        horario: new Date('2030-01-10T13:00:00Z'),
+        fotoIds: [],
+      },
     })
   })
 
@@ -31,9 +37,17 @@ describe('validarCriacaoPedido', () => {
     ['mais de 20 serviços', { ...BASE, servicoIds: Array.from({ length: 21 }, (_, i) => `s${i}`) }],
     ['horário sem fuso', { ...BASE, horario: '2030-01-10T10:00:00' }],
     ['horário número', { ...BASE, horario: Date.now() }],
+    ['fotoIds que não é lista', { ...BASE, fotoIds: 'x' }],
+    ['foto repetida', { ...BASE, fotoIds: ['f1', 'f1'] }],
   ])('recusa %s com DADOS_INVALIDOS', (_nome, body) => {
     const resultado = validarCriacaoPedido(body)
     expect('erro' in resultado && resultado.erro).toMatchObject({ status: 400, codigo: 'DADOS_INVALIDOS' })
+  })
+
+  it('aceita fotoIds e recusa mais de 5 com LIMITE_FOTOS', () => {
+    expect(validarCriacaoPedido({ ...BASE, fotoIds: ['a', 'b'] })).toMatchObject({ dados: { fotoIds: ['a', 'b'] } })
+    const estouro = validarCriacaoPedido({ ...BASE, fotoIds: ['1', '2', '3', '4', '5', '6'] })
+    expect('erro' in estouro && estouro.erro).toMatchObject({ status: 400, codigo: 'LIMITE_FOTOS' })
   })
 })
 

@@ -4,3 +4,5 @@ dist
 
 # relatório de cobertura (npm run test:coverage)
 coverage
+
+uploads

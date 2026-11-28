@@ -6,13 +6,16 @@ const FUTURO = new Date('2026-10-20T12:00:00.000Z')
 const PASSADO = new Date('2026-10-10T12:00:00.000Z')
 
 describe('classificarPedido (I18)', () => {
-  it.each(['pendente', 'aceito', 'em_andamento'] as const)('%s no futuro: proximo', (status) => {
+  it.each(['aguardando_pagamento', 'pendente', 'aceito', 'em_andamento'] as const)('%s no futuro: proximo', (status) => {
     expect(classificarPedido({ horario: FUTURO, status }, AGORA)).toBe('proximo')
   })
 
-  it.each(['pendente', 'aceito', 'em_andamento', 'concluido', 'recusado'] as const)('%s no passado: anterior', (status) => {
-    expect(classificarPedido({ horario: PASSADO, status }, AGORA)).toBe('anterior')
-  })
+  it.each(['aguardando_pagamento', 'pendente', 'aceito', 'em_andamento', 'concluido', 'recusado'] as const)(
+    '%s no passado: anterior',
+    (status) => {
+      expect(classificarPedido({ horario: PASSADO, status }, AGORA)).toBe('anterior')
+    },
+  )
 
   it('recusado no futuro conta como anterior', () => {
     expect(classificarPedido({ horario: FUTURO, status: 'recusado' }, AGORA)).toBe('anterior')

@@ -13,6 +13,7 @@ export interface EstiloStatus {
 }
 
 export const STATUS_PEDIDO: Record<StatusPedido, EstiloStatus> = {
+  aguardando_pagamento: { rotulo: 'Aguardando pagamento', cor: '#1D4ED8', fundo: '#DBEAFE' },
   pendente: { rotulo: 'Aguardando confirmação', cor: '#B45309', fundo: '#FEF3C7' },
   aceito: { rotulo: 'Confirmado', cor: colors.primary, fundo: '#E0EFFD' },
   recusado: { rotulo: 'Recusado', cor: colors.danger, fundo: '#FEF2F2' },

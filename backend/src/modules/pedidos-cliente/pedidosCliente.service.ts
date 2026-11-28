@@ -1,5 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../config/prisma.js'
+import { paraFotoPublica, type FotoPublica } from '../fotos/fotos.validation.js'
+import { paraSinalPublico, type SinalPublico } from '../sinal/sinal.validation.js'
 import { classificarPedido, type QuandoPedido } from './classificarPedido.js'
 
 // Pedidos do cliente logado (I18), em /clientes/me/pedidos. Toda busca filtra
@@ -12,6 +14,11 @@ const includePedidoCliente = {
     select: { id: true, servicoId: true, nome: true, preco: true, duracaoMinutos: true },
     orderBy: { ordem: 'asc' },
   },
+  fotos: {
+    select: { id: true, url: true, ordem: true, pedidoId: true },
+    orderBy: { ordem: 'asc' },
+  },
+  pagamentoSinal: true,
 } satisfies Prisma.PedidoInclude
 
 type PedidoComRelacoes = Prisma.PedidoGetPayload<{ include: typeof includePedidoCliente }>
@@ -30,9 +37,10 @@ export type PedidoDoCliente = {
   lavaRapido: { id: string; nome: string; endereco: string | null }
   veiculo: PedidoComRelacoes['veiculo']
   servicos: PedidoComRelacoes['servicos']
+  fotos: FotoPublica[]
+  sinal: SinalPublico
 }
 
-/** Formato da resposta: só o que a cliente precisa (sem fotos/ids internos do painel), com `quando`. */
 function paraResposta(pedido: PedidoComRelacoes, agora: Date): PedidoDoCliente {
   return {
     id: pedido.id,
@@ -48,6 +56,8 @@ function paraResposta(pedido: PedidoComRelacoes, agora: Date): PedidoDoCliente {
     lavaRapido: { id: pedido.lavaRapido.id, nome: pedido.lavaRapido.name, endereco: pedido.lavaRapido.address },
     veiculo: pedido.veiculo,
     servicos: pedido.servicos,
+    fotos: pedido.fotos.map(paraFotoPublica),
+    sinal: paraSinalPublico(pedido.id, pedido.precoTotal, pedido.pagamentoSinal),
   }
 }
 

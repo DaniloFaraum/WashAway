@@ -12,7 +12,7 @@ import { avisosDeFechamentoNoDia, textoHorarioNoDia } from '@/features/pedidos/h
 import { pedidoStyles as base } from '@/features/pedidos/pedidoStyles';
 import { useNovoPedido } from '@/features/pedidos/useNovoPedido';
 
-// Passo 2 do pedido (I13): dia + horário (SeletorDataHora). Datas e horários no
+// Passo 3 do pedido (I13/I11): dia + horário (SeletorDataHora). Datas e horários no
 // passado não são aceitos. Vem pré-preenchido com o que já foi escolhido (ou
 // com a data/hora da busca do I9, via `iniciarNovoPedido`).
 // I20: abaixo dos dias, o horário de funcionamento e os fechamentos do dia
@@ -54,7 +54,7 @@ export default function PedidoDataHoraScreen() {
 
   return (
     <SafeAreaView style={base.container}>
-      <CabecalhoDoPasso titulo="Quando?" passo={2} />
+      <CabecalhoDoPasso titulo="Quando?" passo={3} />
       <ScrollView contentContainerStyle={base.conteudo}>
         <Text style={base.detalhe}>Horários de Brasília. O lava-rápido confirma o pedido depois.</Text>
         {recusado && (

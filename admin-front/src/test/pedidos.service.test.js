@@ -60,11 +60,22 @@ describe('pedidos.service', () => {
     expect(normalizePedido({ id: 1, status: 'recusado', motivoRecusa: '' })).toMatchObject({ motivoRecusa: null })
   })
 
+  it('normalizePedido: fotos como URL ou objeto, e lista vazia sem fotos', () => {
+    expect(normalizePedido({ id: 1, fotos: ['https://x/a.jpg'] }).fotos).toEqual([
+      { id: '0-https://x/a.jpg', url: 'https://x/a.jpg' },
+    ])
+    expect(normalizePedido({ id: 1, fotos: [{ id: 'f1', url: 'https://x/b.jpg' }] }).fotos).toEqual([
+      { id: 'f1', url: 'https://x/b.jpg' },
+    ])
+    expect(normalizePedido({ id: 1 }).fotos).toEqual([])
+  })
+
   it('PROXIMOS_STATUS segue o fluxo do backend (I15)', () => {
     const proximos = Object.fromEntries(
       Object.entries(PROXIMOS_STATUS).map(([de, acoes]) => [de, acoes.map((acao) => acao.status)]),
     )
     expect(proximos).toEqual({
+      aguardando_pagamento: [],
       pendente: ['aceito', 'recusado'],
       aceito: ['em_andamento'],
       em_andamento: ['concluido'],

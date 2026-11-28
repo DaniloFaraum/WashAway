@@ -35,9 +35,10 @@ model LavaRapido {
   solicitacoesExclusao SolicitacaoExclusao[]
 }
 
-// Fluxo (I15): pendente → aceito | recusado; aceito → em_andamento → concluido.
-// A regra fica em src/modules/pedidos/pedidoStatus.ts.
+// Fluxo (I15/I12): aguardando_pagamento (webhook) → pendente → aceito | recusado;
+// aceito → em_andamento → concluido. A regra fica em src/modules/pedidos/pedidoStatus.ts.
 enum PedidoStatus {
+  aguardando_pagamento
   pendente
   aceito
   recusado
@@ -61,8 +62,8 @@ model Pedido {
   veiculoId      String
   veiculo        Veiculo         @relation(fields: [veiculoId], references: [id], onDelete: Restrict)
   horario        DateTime
-  status         PedidoStatus    @default(pendente)
-  fotos          String[]        @default([])
+  status         PedidoStatus    @default(aguardando_pagamento)
+  fotos          FotoPedido[]
   precoTotal     Float
   duracaoMinutos Int
   criadoEm       DateTime        @default(now())
@@ -73,9 +74,39 @@ model Pedido {
   // I18: quando o cliente viu a recusa no app (null = ainda não viu; só conta em `recusado`).
   recusaVistaEm    DateTime?
   servicos       PedidoServico[]
+  pagamentoSinal PagamentoSinal?
 
   @@index([lavaRapidoId, horario])
   @@index([clienteId])
+}
+
+enum StatusSinal {
+  pendente
+  aprovado
+  falha
+  estornado
+}
+
+enum MetodoSinal {
+  pix
+  checkout_pro
+}
+
+model PagamentoSinal {
+  id            String      @id @default(cuid())
+  pedidoId      String      @unique
+  pedido        Pedido      @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  valor         Float
+  status        StatusSinal
+  metodo        MetodoSinal @default(checkout_pro)
+  transacaoId   String      @unique
+  preferenceId  String?     @unique
+  paymentId     String?     @unique
+  checkoutUrl   String      @default("")
+  copiaECola    String?
+  criadoEm      DateTime    @default(now())
+  pagoEm        DateTime?
+  estornadoEm   DateTime?
 }
 
 // Serviço comprado num pedido (I13): snapshot do `Servico` no momento da compra —
@@ -154,6 +185,7 @@ model Cliente {
   criadoEm DateTime @default(now())
   veiculos Veiculo[]
   pedidos  Pedido[]
+  fotos    FotoPedido[]
 }
 
 // Veículo do cliente do app (I3). Placa gravada normalizada (sem hífen/espaços,
@@ -172,6 +204,21 @@ model Veiculo {
   pedidos   Pedido[]
 
   @@unique([clienteId, placa])
+}
+
+model FotoPedido {
+  id        String   @id @default(cuid())
+  pedidoId  String?
+  pedido    Pedido?  @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  clienteId String
+  cliente   Cliente  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  url       String
+  caminho   String?
+  ordem     Int      @default(0)
+  criadoEm  DateTime @default(now())
+
+  @@index([pedidoId])
+  @@index([clienteId])
 }
 
 // Horário semanal (I19): um intervalo por dia, hora local (FUSO_LAVA_RAPIDOS,

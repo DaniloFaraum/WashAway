@@ -1,4 +1,5 @@
 import type { PedidoStatus, PrismaClient } from '@prisma/client'
+import { calcularValorSinal } from '../src/modules/sinal/sinal.validation.js'
 
 // Pedidos de exemplo no formato do I13 (seed.ts e demo.ts): cliente + veículo
 // do cadastro e os serviços do lava-rápido congelados em `PedidoServico`, com
@@ -35,6 +36,12 @@ export async function criarPedidoExemplo(prisma: PrismaClient, pedido: PedidoExe
     return { servicoId: servico.id, nome: servico.nome, preco: servico.preco, duracaoMinutos, ordem }
   })
 
+  const precoTotal = itens.reduce((total, item) => total + item.preco, 0)
+  const duracaoMinutos = itens.reduce((total, item) => total + item.duracaoMinutos, 0)
+  const valorSinal = calcularValorSinal(precoTotal)
+  const transacaoId = `sinal-ex-${pedido.lavaRapidoId}-${pedido.veiculoId}-${pedido.horario.toISOString()}`
+  const sinalPago = pedido.status === 'em_andamento' || pedido.status === 'concluido'
+
   return prisma.pedido.create({
     data: {
       lavaRapidoId: pedido.lavaRapidoId,
@@ -42,13 +49,32 @@ export async function criarPedidoExemplo(prisma: PrismaClient, pedido: PedidoExe
       veiculoId: pedido.veiculoId,
       horario: pedido.horario,
       status: pedido.status,
-      // I15: pedido de exemplo fora de `pendente` já "mudou de status" — no horário do pedido.
       statusAlteradoEm: pedido.status === 'pendente' ? null : (pedido.statusAlteradoEm ?? pedido.horario),
       motivoRecusa: pedido.status === 'recusado' ? (pedido.motivoRecusa ?? null) : null,
-      fotos: pedido.fotos ?? [],
-      precoTotal: itens.reduce((total, item) => total + item.preco, 0),
-      duracaoMinutos: itens.reduce((total, item) => total + item.duracaoMinutos, 0),
+      precoTotal,
+      duracaoMinutos,
       servicos: { create: itens },
+      fotos: {
+        create: (pedido.fotos ?? []).map((url, ordem) => ({
+          clienteId: pedido.clienteId,
+          url,
+          ordem,
+        })),
+      },
+      pagamentoSinal: sinalPago
+        ? {
+            create: {
+              valor: valorSinal,
+              status: 'aprovado',
+              metodo: 'checkout_pro',
+              transacaoId,
+              preferenceId: transacaoId,
+              paymentId: null,
+              checkoutUrl: '',
+              pagoEm: pedido.horario,
+            },
+          }
+        : undefined,
     },
   })
 }

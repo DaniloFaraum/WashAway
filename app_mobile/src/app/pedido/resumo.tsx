@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '@/constants/colors';
 import { CabecalhoDoPasso, PedidoSemServicos } from '@/features/pedidos/CabecalhoDoPasso';
 import { formatarDataHora } from '@/features/pedidos/dataHora';
+import { GaleriaFotos } from '@/features/pedidos/GaleriaFotos';
 import { pedidoStyles as base } from '@/features/pedidos/pedidoStyles';
 import { montarPayloadPedido } from '@/features/pedidos/service/pedidos.model';
 import { isRecusaDeHorario } from '@/features/pedidos/horarioDoDia';
@@ -14,17 +15,18 @@ import { limparNovoPedido, marcarHorarioRecusado, totaisDoPedido, useNovoPedido 
 import { limparServicosSelecionados } from '@/features/servicos/servicosSelecionados';
 import { formatarPlaca } from '@/features/veiculos/placa';
 import { formatarDuracao } from '@/utils/formatarDuracao';
+import { calcularValorSinal, PERCENTUAL_SINAL } from '@/features/pedidos/sinalLimites';
 import { formatarPreco } from '@/utils/formatarPreco';
 
 type Erro = { mensagem: string; codigo: string | null };
 
-// Passo 3 do pedido (I13): resumo + "Confirmar pedido". Duração e total aqui são
+// Passo 4 do pedido (I13/I11): resumo + "Confirmar pedido". Duração e total aqui são
 // só para exibir (o backend recalcula a partir dos ids). O botão fica
 // desabilitado durante o envio (e uma trava síncrona evita o toque duplo); em
 // erro, a mensagem aparece e nada do que foi escolhido se perde.
 export default function PedidoResumoScreen() {
   const router = useRouter();
-  const { lavaRapido, servicos, veiculo, horario } = useNovoPedido();
+  const { lavaRapido, servicos, veiculo, horario, fotos } = useNovoPedido();
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<Erro | null>(null);
   const enviandoRef = useRef(false);
@@ -49,6 +51,9 @@ export default function PedidoResumoScreen() {
   function alterarHorario() {
     router.dismissTo('/pedido/data-hora');
   }
+  function alterarFotos() {
+    router.dismissTo('/pedido/fotos');
+  }
 
   async function confirmar() {
     if (enviandoRef.current) return;
@@ -62,12 +67,21 @@ export default function PedidoResumoScreen() {
     setErro(null);
     try {
       const pedido = await criarPedido(
-        montarPayloadPedido({ lavaRapidoId: lavaRapido!.id, veiculoId: veiculo!.id, servicos, horario: horario! }),
+        montarPayloadPedido({
+          lavaRapidoId: lavaRapido!.id,
+          veiculoId: veiculo!.id,
+          servicos,
+          horario: horario!,
+          fotoIds: fotos.map((foto) => foto.id).filter((id): id is string => Boolean(id)),
+        }),
       );
-      router.replace({ pathname: '/pedido/enviado', params: { nome: lavaRapido!.nome, horario: pedido.horario } });
+      router.replace({
+        pathname: '/pedido/sinal',
+        params: { pedidoId: pedido.id, nome: lavaRapido!.nome, horario: pedido.horario },
+      });
       // Pedido feito: o carrinho e o fluxo recomeçam vazios.
       limparServicosSelecionados();
-      limparNovoPedido();
+      limparNovoPedido({ manterArquivos: true });
     } catch (err) {
       // I20: fora do horário de funcionamento ou num fechamento — volta ao passo
       // "Data e hora" com o horário mantido e a mensagem do backend; serviços e
@@ -89,7 +103,7 @@ export default function PedidoResumoScreen() {
 
   return (
     <SafeAreaView style={base.container}>
-      <CabecalhoDoPasso titulo="Resumo do pedido" passo={3} />
+      <CabecalhoDoPasso titulo="Resumo do pedido" passo={4} />
       <ScrollView contentContainerStyle={base.conteudo}>
         <View style={base.cartao}>
           <Text style={base.secaoTitulo}>Lava-rápido</Text>
@@ -126,6 +140,20 @@ export default function PedidoResumoScreen() {
 
         <View style={base.cartao}>
           <View style={base.linha}>
+            <Text style={base.secaoTitulo}>Fotos do veículo</Text>
+            <Pressable accessibilityRole="button" onPress={alterarFotos} disabled={enviando}>
+              <Text style={base.link}>Alterar</Text>
+            </Pressable>
+          </View>
+          {fotos.length === 0 ? (
+            <Text style={base.detalhe}>Nenhuma foto enviada.</Text>
+          ) : (
+            <GaleriaFotos fotos={fotos} />
+          )}
+        </View>
+
+        <View style={base.cartao}>
+          <View style={base.linha}>
             <Text style={base.secaoTitulo}>Data e hora</Text>
             <Pressable accessibilityRole="button" onPress={alterarHorario} disabled={enviando}>
               <Text style={base.link}>Alterar</Text>
@@ -135,9 +163,15 @@ export default function PedidoResumoScreen() {
           <Text style={base.detalhe}>Duração estimada: ~{formatarDuracao(duracaoMinutos)}</Text>
         </View>
 
-        <View style={[base.cartao, base.linha]}>
-          <Text style={base.textoForte}>Total</Text>
-          <Text style={base.textoForte}>{formatarPreco(precoTotal)}</Text>
+        <View style={base.cartao}>
+          <View style={base.linha}>
+            <Text style={base.textoForte}>Total</Text>
+            <Text style={base.textoForte}>{formatarPreco(precoTotal)}</Text>
+          </View>
+          <View style={base.linha}>
+            <Text style={base.detalhe}>Sinal ({PERCENTUAL_SINAL}%)</Text>
+            <Text style={base.detalhe}>{formatarPreco(calcularValorSinal(precoTotal))} na próxima etapa</Text>
+          </View>
         </View>
 
         {erro && (
@@ -156,6 +190,11 @@ export default function PedidoResumoScreen() {
             {erro.codigo === 'VEICULO_NAO_ENCONTRADO' && (
               <Pressable accessibilityRole="button" onPress={alterarVeiculo}>
                 <Text style={base.link}>Escolher outro veículo</Text>
+              </Pressable>
+            )}
+            {(erro.codigo === 'FOTO_INVALIDA' || erro.codigo === 'LIMITE_FOTOS') && (
+              <Pressable accessibilityRole="button" onPress={alterarFotos}>
+                <Text style={base.link}>Revisar as fotos</Text>
               </Pressable>
             )}
           </View>

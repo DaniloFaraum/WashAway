@@ -5,6 +5,7 @@ import { prisma } from '../config/prisma.js'
 import { comToken, tokenDeLavaRapido } from './helpers/auth.js'
 import { criarItemServicoTeste, criarLavaRapidoTeste, criarServicoTeste, sufixoUnico } from './helpers/factories.js'
 import { limparDadosDeTeste, registrarParaLimpeza } from './helpers/limpeza.js'
+import { headersWebhookSinal } from './helpers/webhookSinal.js'
 
 const app = createApp()
 
@@ -82,9 +83,21 @@ describe('Ponta a ponta: pedido criado no app aparece no painel do lava-rápido 
       precoTotal: 0.01, // ignorado
     })
     expect(pedido.status).toBe(201)
-    expect(pedido.body).toMatchObject({ status: 'pendente', precoTotal: 139.9, duracaoMinutos: 75 })
+    expect(pedido.body).toMatchObject({ status: 'aguardando_pagamento', precoTotal: 139.9, duracaoMinutos: 75 })
 
-    // 5. Painel do lava-rápido escolhido: vê o pedido com cliente, veículo, serviços, horário e total
+    const aindaNao = await comToken(supertest(app).get('/pedidos'), tokenDeLavaRapido({ id: escolhidoId }))
+    expect(aindaNao.body.find((p: { id: string }) => p.id === pedido.body.id)).toBeUndefined()
+
+    const cobranca = await comToken(supertest(app).post(`/clientes/me/pedidos/${pedido.body.id}/sinal`), tokenCliente)
+    expect(cobranca.status).toBe(201)
+    const paymentId = `pay-${cobranca.body.preferenceId}`
+    const webhook = await supertest(app)
+      .post('/webhooks/mercadopago')
+      .set(headersWebhookSinal(paymentId))
+      .send({ type: 'payment', data: { id: paymentId } })
+    expect(webhook.status).toBe(200)
+
+    // 5. Painel do lava-rápido escolhido: vê o pedido só depois do webhook do sinal
     const painel = await comToken(supertest(app).get('/pedidos'), tokenDeLavaRapido({ id: escolhidoId }))
     expect(painel.status).toBe(200)
     expect(painel.body.find((p: { id: string }) => p.id === pedido.body.id)).toMatchObject({

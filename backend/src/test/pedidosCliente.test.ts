@@ -92,7 +92,7 @@ describe('GET /clientes/me/pedidos', () => {
     })
     expect(porId.get(pedidosA.futuroRecusado)).toMatchObject({ status: 'recusado', motivoRecusa: 'Agenda cheia', quando: 'anterior' })
     expect(porId.get(pedidosA.passadoConcluido)).toMatchObject({ quando: 'anterior' })
-    expect(porId.get(pedidosA.futuroPendente)).not.toHaveProperty('fotos')
+    expect(porId.get(pedidosA.futuroPendente)).toMatchObject({ fotos: [] })
   })
 
   it('cliente sem pedidos recebe lista vazia', async () => {

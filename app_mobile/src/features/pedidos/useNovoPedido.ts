@@ -1,8 +1,19 @@
 import { useSyncExternalStore } from 'react'
+import { removerFotoPendente } from '@/features/pedidos/service/fotos.service'
 import type { Veiculo } from '@/features/veiculos/service/veiculos.model'
 
+export interface FotoDoFluxo {
+  chave: string
+  id: string | null
+  uri: string
+  url: string | null
+  mime?: string
+  nome?: string
+  erro: string | null
+}
+
 /**
- * Estado do fluxo "novo pedido" (I13, decisão D3): Serviços → Veículo → Data e
+ * Estado do fluxo "novo pedido" (I13/I11): Serviços → Fotos → Veículo → Data e
  * hora → Resumo. Fica em memória (store de módulo, como o carrinho de
  * `servicosSelecionados.ts`), então sobrevive à navegação entre os passos, à
  * ida ao cadastro de veículo e a um erro no envio; é perdido se o app fechar.
@@ -36,9 +47,10 @@ export interface EstadoNovoPedido {
    * Some quando o cliente confirma um horário de novo nesse passo.
    */
   erroHorario: string | null
+  fotos: FotoDoFluxo[]
 }
 
-const VAZIO: EstadoNovoPedido = { lavaRapido: null, servicos: [], veiculo: null, horario: null, erroHorario: null }
+const VAZIO: EstadoNovoPedido = { lavaRapido: null, servicos: [], veiculo: null, horario: null, erroHorario: null, fotos: [] }
 
 let estado: EstadoNovoPedido = VAZIO
 const ouvintes = new Set<() => void>()
@@ -46,6 +58,13 @@ const ouvintes = new Set<() => void>()
 function emitir(novo: EstadoNovoPedido) {
   estado = novo
   ouvintes.forEach((ouvinte) => ouvinte())
+}
+
+function descartarPendentes(fotos: FotoDoFluxo[]) {
+  for (const foto of fotos) {
+    if (!foto.id) continue
+    void removerFotoPendente(foto.id).catch(() => undefined)
+  }
 }
 
 function inscrever(ouvinte: () => void) {
@@ -67,12 +86,14 @@ export function getNovoPedido(): EstadoNovoPedido {
  */
 export function iniciarNovoPedido(lavaRapido: LavaRapidoDoPedido, servicos: ServicoDoPedido[], horario?: string | null) {
   const mesmo = estado.lavaRapido?.id === lavaRapido.id
+  if (!mesmo) descartarPendentes(estado.fotos)
   emitir({
     lavaRapido,
     servicos,
     veiculo: mesmo ? estado.veiculo : null,
     horario: (mesmo ? estado.horario : null) ?? horario ?? null,
     erroHorario: mesmo ? estado.erroHorario : null,
+    fotos: mesmo ? estado.fotos : [],
   })
 }
 
@@ -89,7 +110,27 @@ export function marcarHorarioRecusado(mensagem: string) {
   emitir({ ...estado, erroHorario: mensagem })
 }
 
-export function limparNovoPedido() {
+export function novaChaveFoto(): string {
+  return `f-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+export function adicionarFotoAoFluxo(foto: FotoDoFluxo) {
+  emitir({ ...estado, fotos: [...estado.fotos, foto] })
+}
+
+export function atualizarFotoDoFluxo(chave: string, patch: Partial<FotoDoFluxo>) {
+  emitir({
+    ...estado,
+    fotos: estado.fotos.map((foto) => (foto.chave === chave ? { ...foto, ...patch } : foto)),
+  })
+}
+
+export function removerFotoDoFluxo(chave: string) {
+  emitir({ ...estado, fotos: estado.fotos.filter((foto) => foto.chave !== chave) })
+}
+
+export function limparNovoPedido(opcoes?: { manterArquivos?: boolean }) {
+  if (!opcoes?.manterArquivos) descartarPendentes(estado.fotos)
   emitir(VAZIO)
 }
 
@@ -108,5 +149,8 @@ export function useNovoPedido() {
     escolherVeiculo,
     escolherHorario,
     limpar: limparNovoPedido,
+    adicionarFoto: adicionarFotoAoFluxo,
+    atualizarFoto: atualizarFotoDoFluxo,
+    removerFoto: removerFotoDoFluxo,
   }
 }

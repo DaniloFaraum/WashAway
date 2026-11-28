@@ -1,3 +1,3 @@
 export const FEATURE_FLAGS = {
-  fotosPedido: false,
+  fotosPedido: true,
 }
