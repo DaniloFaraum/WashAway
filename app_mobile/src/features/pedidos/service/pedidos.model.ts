@@ -1,7 +1,7 @@
-// Pedido como o backend devolve (I13). Ver backend: POST /pedidos.
+import { normalizeFotosPedido, type FotoPedido } from './fotos.model'
+import { normalizeSinal, type SinalPedido } from './sinal.model'
 
-// I15: `aceito` e `recusado` (a resposta do lava-rápido).
-export type StatusPedido = 'pendente' | 'aceito' | 'recusado' | 'em_andamento' | 'concluido'
+export type StatusPedido = 'aguardando_pagamento' | 'pendente' | 'aceito' | 'recusado' | 'em_andamento' | 'concluido'
 
 export interface ServicoComprado {
   id: string
@@ -22,6 +22,8 @@ export interface Pedido {
   duracaoMinutos: number
   veiculo: { id: string; marca: string | null; modelo: string; cor: string; placa: string } | null
   servicos: ServicoComprado[]
+  fotos: FotoPedido[]
+  sinal: SinalPedido
 }
 
 /** Corpo do POST /pedidos: só ids e o horário. Preço/duração NUNCA vão (o backend calcula). */
@@ -30,6 +32,7 @@ export interface NovoPedidoPayload {
   veiculoId: string
   servicoIds: string[]
   horario: string
+  fotoIds?: string[]
 }
 
 export function montarPayloadPedido(dados: {
@@ -37,12 +40,14 @@ export function montarPayloadPedido(dados: {
   veiculoId: string
   servicos: { id: string }[]
   horario: string
+  fotoIds?: string[]
 }): NovoPedidoPayload {
   return {
     lavaRapidoId: dados.lavaRapidoId,
     veiculoId: dados.veiculoId,
     servicoIds: dados.servicos.map((servico) => servico.id),
     horario: dados.horario,
+    fotoIds: dados.fotoIds ?? [],
   }
 }
 
@@ -71,6 +76,8 @@ export function normalizePedido(raw: any): Pedido {
       preco: Number(item.preco) || 0,
       duracaoMinutos: Number(item.duracaoMinutos) || 0,
     })),
+    fotos: normalizeFotosPedido(raw?.fotos),
+    sinal: normalizeSinal(raw?.sinal, String(raw?.id ?? ''), Number(raw?.precoTotal) || 0),
   }
 }
 

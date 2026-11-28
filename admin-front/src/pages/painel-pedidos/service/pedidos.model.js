@@ -1,3 +1,5 @@
+import { BACKEND_API_BASE_URL } from '../../../config/api.js'
+
 /**
  * @typedef {Object} Veiculo
  * @property {string | null} marca
@@ -23,10 +25,10 @@
  * @property {number | null} precoTotal
  * @property {number | null} duracaoMinutos
  * @property {string} horario
- * @property {'pendente' | 'aceito' | 'recusado' | 'em_andamento' | 'concluido'} status
+ * @property {'aguardando_pagamento' | 'pendente' | 'aceito' | 'recusado' | 'em_andamento' | 'concluido'} status
  * @property {string | null} statusAlteradoEm Última mudança de status (I15); `null` se nunca mudou.
  * @property {string | null} motivoRecusa Só em `recusado` (I15).
- * @property {string[]} fotos
+ * @property {{ id: string, url: string }[]} fotos
  */
 
 // Mesmo fuso fixo do backend e do app (`America/Sao_Paulo`): o pedido mostra a mesma
@@ -72,6 +74,7 @@ export function descreverVeiculo(veiculo) {
 }
 
 export const PEDIDO_STATUS = {
+  aguardando_pagamento: { label: 'Aguardando pagamento', color: 'default' },
   pendente: { label: 'Pendente', color: 'warning' },
   aceito: { label: 'Aceito', color: 'primary' },
   recusado: { label: 'Recusado', color: 'error' },
@@ -86,6 +89,7 @@ export const PEDIDO_STATUS = {
  * @type {Record<Pedido['status'], { status: Pedido['status'], label: string }[]>}
  */
 export const PROXIMOS_STATUS = {
+  aguardando_pagamento: [],
   pendente: [
     { status: 'aceito', label: 'Aceitar' },
     { status: 'recusado', label: 'Recusar' },
@@ -109,6 +113,21 @@ export function separarPendentes(pedidos) {
     .filter((pedido) => pedido.status === 'pendente')
     .sort((a, b) => new Date(a.horario).getTime() - new Date(b.horario).getTime())
   return { pendentes, demais: pedidos.filter((pedido) => pedido.status !== 'pendente') }
+}
+
+function urlDaFoto(url) {
+  if (!url) return url
+  if (/^https?:\/\//i.test(url)) return url
+  const base = import.meta.env?.VITE_API_BASE_URL ?? BACKEND_API_BASE_URL
+  return `${String(base).replace(/\/$/, '')}${url.startsWith('/') ? url : `/${url}`}`
+}
+
+function normalizeFotos(raw) {
+  if (!Array.isArray(raw)) return []
+  return raw.map((item, indice) => {
+    if (typeof item === 'string') return { id: `${indice}-${item}`, url: urlDaFoto(item) }
+    return { id: String(item.id ?? indice), url: urlDaFoto(String(item.url ?? '')) }
+  }).filter((foto) => foto.url)
 }
 
 /**
@@ -166,6 +185,6 @@ export function normalizePedido(raw) {
     status: raw.status ?? 'pendente',
     statusAlteradoEm: raw.statusAlteradoEm ?? null,
     motivoRecusa: raw.motivoRecusa ? String(raw.motivoRecusa) : null,
-    fotos: raw.fotos ?? [],
+    fotos: normalizeFotos(raw.fotos),
   }
 }

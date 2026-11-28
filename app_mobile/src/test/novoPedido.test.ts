@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  adicionarFotoAoFluxo,
   escolherHorario,
   escolherVeiculo,
   getNovoPedido,
@@ -23,7 +24,7 @@ describe('estado do fluxo do pedido (useNovoPedido)', () => {
     escolherVeiculo(VEICULO)
     escolherHorario('2026-10-22T10:00:00-03:00')
 
-    expect(getNovoPedido()).toEqual({ lavaRapido: LAVA, servicos: SERVICOS, veiculo: VEICULO, horario: '2026-10-22T10:00:00-03:00', erroHorario: null })
+    expect(getNovoPedido()).toEqual({ lavaRapido: LAVA, servicos: SERVICOS, veiculo: VEICULO, horario: '2026-10-22T10:00:00-03:00', erroHorario: null, fotos: [] })
   })
 
   it('voltar para trocar serviços no mesmo lava-rápido mantém veículo e horário', () => {
@@ -45,5 +46,15 @@ describe('estado do fluxo do pedido (useNovoPedido)', () => {
 
   it('totais só para exibir: soma de preço (em centavos) e duração', () => {
     expect(totaisDoPedido(SERVICOS)).toEqual({ precoTotal: 70, duracaoMinutos: 65 })
+  })
+
+  it('guarda fotos no mesmo lava-rápido e zera ao trocar de empresa', () => {
+    iniciarNovoPedido(LAVA, SERVICOS)
+    adicionarFotoAoFluxo({ chave: 'f1', id: null, uri: 'file:///a.jpg', url: null, erro: null })
+    iniciarNovoPedido(LAVA, [SERVICOS[0]])
+    expect(getNovoPedido().fotos).toHaveLength(1)
+
+    iniciarNovoPedido({ ...LAVA, id: 'lr2' }, SERVICOS)
+    expect(getNovoPedido().fotos).toEqual([])
   })
 })

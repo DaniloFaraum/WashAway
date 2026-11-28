@@ -17,6 +17,9 @@ export default defineConfig({
       JWT_SECRET: 'segredo-fixo-so-para-testes-com-32-caracteres-ou-mais',
       JWT_EXPIRES_IN: '7d',
       LIMITE_TENTATIVAS: '10000',
+      MERCADOPAGO_ACCESS_TOKEN: 'TEST-local',
+      MERCADOPAGO_WEBHOOK_SECRET: 'segredo-webhook-teste-com-32-chars',
+      MERCADOPAGO_SANDBOX: 'true',
     },
     coverage: {
       provider: 'v8',

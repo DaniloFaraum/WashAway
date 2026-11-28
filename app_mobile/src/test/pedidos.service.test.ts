@@ -6,7 +6,7 @@ function resposta(status: number, corpo: unknown = {}) {
   return { ok: status >= 200 && status < 300, status, json: async () => corpo } as Response
 }
 
-const PAYLOAD = { lavaRapidoId: 'lr1', veiculoId: 'v1', servicoIds: ['s1', 's2'], horario: '2026-10-22T10:00:00-03:00' }
+const PAYLOAD = { lavaRapidoId: 'lr1', veiculoId: 'v1', servicoIds: ['s1', 's2'], horario: '2026-10-22T10:00:00-03:00', fotoIds: [] }
 
 describe('pedidos (app)', () => {
   afterEach(() => {
@@ -25,6 +25,15 @@ describe('pedidos (app)', () => {
     })
     expect(payload).toEqual(PAYLOAD)
     expect(JSON.stringify(payload)).not.toMatch(/preco|duracao/)
+    expect(
+      montarPayloadPedido({
+        lavaRapidoId: 'lr1',
+        veiculoId: 'v1',
+        servicos: [{ id: 's1' }, { id: 's2' }],
+        horario: '2026-10-22T10:00:00-03:00',
+        fotoIds: ['f1'],
+      }),
+    ).toMatchObject({ fotoIds: ['f1'] })
   })
 
   it('criarPedido: POST /pedidos com o payload e devolve o pedido normalizado', async () => {
@@ -92,6 +101,20 @@ describe('pedidos (app)', () => {
       duracaoMinutos: 0,
       veiculo: null,
       servicos: [],
+      fotos: [],
+      sinal: {
+        pedidoId: '1',
+        valor: 0,
+        percentual: 20,
+        status: 'nao_gerado',
+        metodo: null,
+        transacaoId: null,
+        preferenceId: null,
+        checkoutUrl: null,
+        copiaECola: null,
+        pagoEm: null,
+        estornadoEm: null,
+      },
     })
   })
 })

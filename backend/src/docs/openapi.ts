@@ -113,12 +113,17 @@ const pedidoSchema = {
     horario: { type: 'string', format: 'date-time', description: 'Início do atendimento (UTC).' },
     status: {
       type: 'string',
-      enum: ['pendente', 'aceito', 'recusado', 'em_andamento', 'concluido'],
-      description: 'Fluxo (I15): pendente → aceito ou recusado; aceito → em_andamento → concluido.',
+      enum: ['aguardando_pagamento', 'pendente', 'aceito', 'recusado', 'em_andamento', 'concluido'],
+      description: 'Fluxo (I12/I15): aguardando_pagamento (webhook do sinal) → pendente → aceito ou recusado; aceito → em_andamento → concluido.',
     },
     statusAlteradoEm: { type: 'string', format: 'date-time', nullable: true, description: 'Última mudança de status (I15); null se nunca mudou.' },
     motivoRecusa: { type: 'string', nullable: true, description: 'Motivo informado ao recusar (I15), até 200 caracteres.' },
-    fotos: { type: 'array', items: { type: 'string' } },
+    fotos: {
+      type: 'array',
+      items: { $ref: '#/components/schemas/FotoPedido' },
+      description: 'Fotos do estado de limpeza do veículo (I11), na ordem de envio.',
+    },
+    sinal: { $ref: '#/components/schemas/Sinal' },
     precoTotal: { type: 'number', description: 'Soma dos preços dos serviços, calculada no servidor.' },
     duracaoMinutos: { type: 'integer', description: 'Soma das durações dos serviços, calculada no servidor.' },
     criadoEm: { type: 'string', format: 'date-time' },
@@ -159,6 +164,23 @@ const novoPedidoSchema = {
     veiculoId: { type: 'string', description: 'Veículo do próprio cliente (/clientes/me/veiculos).' },
     servicoIds: { type: 'array', minItems: 1, maxItems: 20, uniqueItems: true, items: { type: 'string' } },
     horario: { type: 'string', format: 'date-time', example: '2026-10-20T10:00:00-03:00', description: 'ISO 8601 com fuso (Z ou ±HH:mm), no futuro.' },
+    fotoIds: {
+      type: 'array',
+      maxItems: 5,
+      uniqueItems: true,
+      items: { type: 'string' },
+      description: 'Ids de fotos já enviadas em POST /clientes/me/fotos (ainda sem pedido).',
+    },
+  },
+}
+
+const fotoPedidoSchema = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    url: { type: 'string', description: 'URL absoluta autenticada (GET /fotos/:id/arquivo) ou placeholder público.' },
+    ordem: { type: 'integer' },
+    pedidoId: { type: 'string', nullable: true, description: 'null enquanto a foto ainda não foi vinculada a um pedido.' },
   },
 }
 
@@ -168,7 +190,7 @@ const erroPedidoSchema = {
     error: { type: 'string' },
     codigo: {
       type: 'string',
-      enum: ['DADOS_INVALIDOS', 'HORARIO_PASSADO', 'HORARIO_INDISPONIVEL', 'SERVICO_INVALIDO', 'LAVA_RAPIDO_NAO_ENCONTRADO', 'VEICULO_NAO_ENCONTRADO'],
+      enum: ['DADOS_INVALIDOS', 'HORARIO_PASSADO', 'HORARIO_INDISPONIVEL', 'SERVICO_INVALIDO', 'LAVA_RAPIDO_NAO_ENCONTRADO', 'VEICULO_NAO_ENCONTRADO', 'FOTO_INVALIDA', 'LIMITE_FOTOS'],
     },
     servicoIdsInvalidos: { type: 'array', items: { type: 'string' }, description: 'Só em SERVICO_INVALIDO.' },
   },
@@ -179,7 +201,36 @@ const erroStatusPedidoSchema = {
   description: 'Recusa do PATCH /pedidos/:id (I15).',
   properties: {
     error: { type: 'string', example: 'Não é possível mudar de recusado para aceito.' },
-    codigo: { type: 'string', enum: ['DADOS_INVALIDOS', 'PEDIDO_NAO_ENCONTRADO', 'TRANSICAO_INVALIDA'] },
+    codigo: { type: 'string', enum: ['DADOS_INVALIDOS', 'PEDIDO_NAO_ENCONTRADO', 'TRANSICAO_INVALIDA', 'SINAL_PENDENTE', 'ESTORNO_FALHOU'] },
+  },
+}
+
+const sinalSchema = {
+  type: 'object',
+  description: 'Pagamento do sinal (I12): 20% do precoTotal no backend, Checkout Pro Mercado Pago (sandbox). status nao_gerado quando ainda não há cobrança.',
+  properties: {
+    pedidoId: { type: 'string' },
+    valor: { type: 'number', description: '20% do total, arredondado em centavos. Calculado só no backend.' },
+    percentual: { type: 'integer', example: 20 },
+    status: { type: 'string', enum: ['nao_gerado', 'pendente', 'aprovado', 'falha', 'estornado'] },
+    metodo: { type: 'string', enum: ['pix', 'checkout_pro'], nullable: true },
+    transacaoId: { type: 'string', nullable: true },
+    preferenceId: { type: 'string', nullable: true },
+    checkoutUrl: { type: 'string', nullable: true, description: 'URL do Checkout Pro (sandbox_init_point). O app abre essa URL; não recebe dados de cartão.' },
+    copiaECola: { type: 'string', nullable: true },
+    pagoEm: { type: 'string', format: 'date-time', nullable: true },
+    estornadoEm: { type: 'string', format: 'date-time', nullable: true },
+  },
+}
+
+const erroSinalSchema = {
+  type: 'object',
+  properties: {
+    error: { type: 'string' },
+    codigo: {
+      type: 'string',
+      enum: ['PEDIDO_NAO_ENCONTRADO', 'SINAL_INDISPONIVEL', 'SINAL_NAO_GERADO', 'SINAL_JA_PAGO', 'DADOS_INVALIDOS', 'PROVEDOR_INDISPONIVEL', 'ESTORNO_FALHOU', 'WEBHOOK_INVALIDO'],
+    },
   },
 }
 
@@ -392,12 +443,11 @@ const erroAutenticacaoInterna = {
   403: { description: 'Token de outro tipo (lava-rápido, cliente) ou interno sem a permissão `admin` (no token ou, conferido a cada requisição, no banco).', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
 }
 
-// I18: pedido como o cliente vê em /clientes/me/pedidos (sem fotos/dados do painel).
 const pedidoClienteSchema = {
   type: 'object',
   properties: {
     id: { type: 'string' },
-    status: { type: 'string', enum: ['pendente', 'aceito', 'recusado', 'em_andamento', 'concluido'] },
+    status: { type: 'string', enum: ['aguardando_pagamento', 'pendente', 'aceito', 'recusado', 'em_andamento', 'concluido'] },
     horario: { type: 'string', format: 'date-time' },
     precoTotal: { type: 'number' },
     duracaoMinutos: { type: 'integer' },
@@ -421,6 +471,8 @@ const pedidoClienteSchema = {
         properties: { id: { type: 'string' }, servicoId: { type: 'string', nullable: true }, nome: { type: 'string' }, preco: { type: 'number' }, duracaoMinutos: { type: 'integer' } },
       },
     },
+    fotos: { type: 'array', items: { $ref: '#/components/schemas/FotoPedido' } },
+    sinal: { $ref: '#/components/schemas/Sinal' },
   },
 }
 
@@ -439,6 +491,9 @@ export const openApiDocument = {
       LavaRapidoComDisponibilidade: lavaRapidoDetalheSchema,
       HorarioDia: horarioDiaSchema,
       Pedido: pedidoSchema,
+      FotoPedido: fotoPedidoSchema,
+      Sinal: sinalSchema,
+      ErroSinal: erroSinalSchema,
       NovoPedido: novoPedidoSchema,
       ErroPedido: erroPedidoSchema,
       ErroStatusPedido: erroStatusPedidoSchema,
@@ -612,6 +667,192 @@ export const openApiDocument = {
           204: { description: 'Marcado (ou já estava).' },
           404: { description: 'Pedido inexistente ou de outro cliente (nunca 403).', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
           ...erroAutenticacao,
+        },
+      },
+    },
+    '/clientes/me/fotos': {
+      get: {
+        tags: ['clientes'],
+        summary: 'Fotos pendentes do cliente (ainda sem pedido) (I11)',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: { description: 'Fotos enviadas e ainda não vinculadas a um pedido.', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/FotoPedido' } } } } },
+          ...erroAutenticacao,
+        },
+      },
+      post: {
+        tags: ['clientes'],
+        summary: 'Envia uma foto do veículo (multipart, campo foto) (I11)',
+        description: 'JPEG ou PNG, até 5 MB e até 5 fotos pendentes. A foto fica sem pedido até o POST /pedidos com fotoIds ou o POST /clientes/me/pedidos/:id/fotos.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: { type: 'object', required: ['foto'], properties: { foto: { type: 'string', format: 'binary' } } },
+            },
+          },
+        },
+        responses: {
+          201: { description: 'Foto gravada.', content: { 'application/json': { schema: { $ref: '#/components/schemas/FotoPedido' } } } },
+          400: { description: 'FORMATO_INVALIDO, FOTO_GRANDE_DEMAIS, FOTO_AUSENTE ou LIMITE_FOTOS.', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErroPedido' } } } },
+          ...erroAutenticacao,
+        },
+      },
+    },
+    '/clientes/me/fotos/{id}': {
+      delete: {
+        tags: ['clientes'],
+        summary: 'Remove uma foto pendente do cliente (I11)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          204: { description: 'Removida.' },
+          404: { description: 'Foto inexistente, já vinculada a um pedido, ou de outro cliente.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
+          ...erroAutenticacao,
+        },
+      },
+    },
+    '/clientes/me/pedidos/{id}/fotos': {
+      get: {
+        tags: ['clientes'],
+        summary: 'Lista as fotos de um pedido do cliente (I11)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          200: { description: 'Fotos do pedido.', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/FotoPedido' } } } } },
+          404: { description: 'Pedido inexistente ou de outro cliente.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
+          ...erroAutenticacao,
+        },
+      },
+      post: {
+        tags: ['clientes'],
+        summary: 'Adiciona uma foto a um pedido existente (I11)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: { type: 'object', required: ['foto'], properties: { foto: { type: 'string', format: 'binary' } } },
+            },
+          },
+        },
+        responses: {
+          201: { description: 'Foto adicionada ao pedido.', content: { 'application/json': { schema: { $ref: '#/components/schemas/FotoPedido' } } } },
+          400: { description: 'FORMATO_INVALIDO, FOTO_GRANDE_DEMAIS, FOTO_AUSENTE ou LIMITE_FOTOS.', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErroPedido' } } } },
+          404: { description: 'Pedido inexistente ou de outro cliente.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
+          ...erroAutenticacao,
+        },
+      },
+    },
+    '/clientes/me/pedidos/{id}/fotos/{fotoId}': {
+      put: {
+        tags: ['clientes'],
+        summary: 'Substitui o arquivo de uma foto do pedido (I11)',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'fotoId', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: { type: 'object', required: ['foto'], properties: { foto: { type: 'string', format: 'binary' } } },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Foto substituída (mesmo id).', content: { 'application/json': { schema: { $ref: '#/components/schemas/FotoPedido' } } } },
+          400: { description: 'FORMATO_INVALIDO, FOTO_GRANDE_DEMAIS ou FOTO_AUSENTE.', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErroPedido' } } } },
+          404: { description: 'Pedido ou foto inexistente, ou de outro cliente.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
+          ...erroAutenticacao,
+        },
+      },
+      delete: {
+        tags: ['clientes'],
+        summary: 'Remove uma foto de um pedido do cliente (I11)',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'fotoId', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          204: { description: 'Removida.' },
+          404: { description: 'Pedido ou foto inexistente, ou de outro cliente.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
+          ...erroAutenticacao,
+        },
+      },
+    },
+    '/fotos/{id}/arquivo': {
+      get: {
+        tags: ['clientes'],
+        summary: 'Baixa o arquivo da foto (I11)',
+        description: 'Só o cliente dono da foto e o lava-rápido do pedido vinculado. Fotos ainda pendentes (sem pedido) não são visíveis para o lava-rápido.',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          200: { description: 'Bytes da imagem (JPEG ou PNG).', content: { 'image/jpeg': { schema: { type: 'string', format: 'binary' } }, 'image/png': { schema: { type: 'string', format: 'binary' } } } },
+          302: { description: 'Foto com URL externa (placeholder).' },
+          401: { description: 'Sem token.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
+          403: { description: 'Token de interno.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
+          404: { description: 'Foto inexistente ou sem permissão (terceiros e lava-rápido sem vínculo).', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
+        },
+      },
+    },
+    '/clientes/me/pedidos/{id}/sinal': {
+      get: {
+        tags: ['clientes'],
+        summary: 'Consulta o status do sinal do pedido (I12)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          200: { description: 'Sinal atual (nao_gerado se ainda não houve cobrança).', content: { 'application/json': { schema: { $ref: '#/components/schemas/Sinal' } } } },
+          404: { description: 'Pedido inexistente ou de outro cliente.', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErroSinal' } } } },
+          ...erroAutenticacao,
+        },
+      },
+      post: {
+        tags: ['clientes'],
+        summary: 'Gera a cobrança Checkout Pro do sinal (I12)',
+        description:
+          'Valor = 20% do precoTotal (só no backend). Cria preferência no Mercado Pago sandbox. Idempotente enquanto pendente ou aprovado. Depois de falha, gera nova preferência. Pedido recusado, em andamento ou concluído → 409 SINAL_INDISPONIVEL. Total zero → já aprovado e o pedido vai a pendente.',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          201: { description: 'Cobrança criada (ou regenerada após falha).', content: { 'application/json': { schema: { $ref: '#/components/schemas/Sinal' } } } },
+          200: { description: 'Cobrança já existente (pendente ou aprovado).', content: { 'application/json': { schema: { $ref: '#/components/schemas/Sinal' } } } },
+          404: { description: 'Pedido inexistente ou de outro cliente.', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErroSinal' } } } },
+          409: { description: 'Pedido recusado, em andamento ou concluído (SINAL_INDISPONIVEL).', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErroSinal' } } } },
+          503: { description: 'Credenciais do Mercado Pago ausentes ou falha ao criar a preferência (PROVEDOR_INDISPONIVEL).', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErroSinal' } } } },
+          ...erroAutenticacao,
+        },
+      },
+    },
+    '/webhooks/mercadopago': {
+      post: {
+        tags: ['sinal'],
+        summary: 'Webhook do Mercado Pago (I12)',
+        description:
+          'Público, autenticado pela assinatura HMAC (`x-signature` + `x-request-id` e MERCADOPAGO_WEBHOOK_SECRET). Pagamento approved promove o pedido de aguardando_pagamento para pendente. O app nunca confirma o pagamento.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  type: { type: 'string', example: 'payment' },
+                  data: { type: 'object', properties: { id: { type: 'string' } } },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Notificação aceita.' },
+          401: { description: 'Assinatura inválida (WEBHOOK_INVALIDO).', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErroSinal' } } } },
         },
       },
     },
@@ -908,7 +1149,7 @@ export const openApiDocument = {
         tags: ['pedidos'],
         summary: 'Cria um pedido do cliente logado (app, I13)',
         description:
-          'Exige token de cliente; o cliente vem do token. Preço total e duração são calculados no servidor a partir dos serviços (ativos e do lava-rápido informado), e cada serviço é congelado no pedido. Nasce `pendente`.',
+          'Exige token de cliente; o cliente vem do token. Preço total e duração são calculados no servidor a partir dos serviços (ativos e do lava-rápido informado), e cada serviço é congelado no pedido. Nasce `aguardando_pagamento` e só vira `pendente` no webhook do sinal.',
         security: [{ bearerAuth: [] }],
         requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/NovoPedido' } } } },
         responses: {
@@ -929,7 +1170,7 @@ export const openApiDocument = {
       get: {
         tags: ['pedidos'],
         summary: 'Lista os pedidos da empresa do token, mais recentes primeiro (painel)',
-        description: 'A empresa vem do token; `?lavaRapidoId=` é ignorado.',
+        description: 'A empresa vem do token; `?lavaRapidoId=` é ignorado. Pedidos `aguardando_pagamento` (sinal ainda não confirmado pelo webhook) não entram na lista.',
         security: segurancaPainel,
         responses: {
           200: { description: 'Lista de pedidos.', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Pedido' } } } } },
@@ -943,6 +1184,7 @@ export const openApiDocument = {
         summary: 'Muda o status do pedido: aceitar, recusar, iniciar, concluir (painel)',
         description:
           'Só as transições permitidas (I15): pendente → aceito | recusado; aceito → em_andamento; em_andamento → concluido. ' +
+          'aceito → em_andamento exige sinal aprovado (I12); senão 409 SINAL_PENDENTE. Recusa estorna o sinal no Mercado Pago (409 ESTORNO_FALHOU se o estorno falhar). ' +
           'Grava `statusAlteradoEm`; `motivo` (opcional, até 200 caracteres) só ao recusar. Outros campos do body são ignorados.',
         security: segurancaPainel,
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
@@ -965,7 +1207,10 @@ export const openApiDocument = {
           200: { description: 'Atualizado.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Pedido' } } } },
           400: { description: 'status inexistente ou motivo inválido (DADOS_INVALIDOS).', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErroStatusPedido' } } } },
           404: { description: 'Pedido não encontrado ou de outra empresa (PEDIDO_NAO_ENCONTRADO).', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErroStatusPedido' } } } },
-          409: { description: 'Transição não permitida a partir do status atual (TRANSICAO_INVALIDA).', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErroStatusPedido' } } } },
+          409: {
+            description: 'Transição não permitida (TRANSICAO_INVALIDA), sinal ainda não pago ao iniciar o atendimento (SINAL_PENDENTE) ou falha ao estornar na recusa (ESTORNO_FALHOU).',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/ErroStatusPedido' } } },
+          },
           ...erroAutenticacaoPainel,
         },
       },

@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../config/prisma.js'
+import { calcularValorSinal } from '../../modules/sinal/sinal.validation.js'
 import { registrarParaLimpeza } from './limpeza.js'
 
 // Factories de dados de teste. Cada uma:
@@ -114,7 +115,6 @@ export async function criarPedidoTeste(
       lavaRapidoId,
       horario: new Date('2026-01-01T10:00:00.000Z'),
       status: 'pendente',
-      fotos: [],
       precoTotal: 50,
       duracaoMinutos: 30,
       servicos: { create: [{ nome: 'Lavagem de teste', preco: 50, duracaoMinutos: 30 }] },
@@ -125,6 +125,30 @@ export async function criarPedidoTeste(
   })
   registrarParaLimpeza('pedido', pedido.id)
   return pedido
+}
+
+export async function criarPagamentoSinalTeste(
+  pedidoId: string,
+  overrides: Partial<Omit<Prisma.PagamentoSinalUncheckedCreateInput, 'pedidoId'>> = {},
+) {
+  const pedido = await prisma.pedido.findUniqueOrThrow({ where: { id: pedidoId } })
+  const valor = overrides.valor ?? calcularValorSinal(pedido.precoTotal)
+  const transacaoId = overrides.transacaoId ?? `sinal-teste-${sufixoUnico()}`
+  const pagamento = await prisma.pagamentoSinal.create({
+    data: {
+      pedidoId,
+      valor,
+      status: 'pendente',
+      metodo: 'checkout_pro',
+      transacaoId,
+      preferenceId: transacaoId,
+      checkoutUrl: '',
+      copiaECola: null,
+      ...overrides,
+    },
+  })
+  registrarParaLimpeza('pagamentoSinal', pagamento.id)
+  return pagamento
 }
 
 type ClienteOverrides = Partial<Omit<Prisma.ClienteUncheckedCreateInput, 'senha'>> & {

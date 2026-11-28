@@ -3,7 +3,14 @@ import { estiloDoStatus, STATUS_PEDIDO } from '../features/pedidos/statusPedido'
 
 describe('statusPedido (I18)', () => {
   it('tem rótulo e cor para todos os status, incluindo aceito e recusado (I15)', () => {
-    expect(Object.keys(STATUS_PEDIDO).sort()).toEqual(['aceito', 'concluido', 'em_andamento', 'pendente', 'recusado'])
+    expect(Object.keys(STATUS_PEDIDO).sort()).toEqual([
+      'aceito',
+      'aguardando_pagamento',
+      'concluido',
+      'em_andamento',
+      'pendente',
+      'recusado',
+    ])
     for (const estilo of Object.values(STATUS_PEDIDO)) {
       expect(estilo.rotulo).not.toBe('')
       expect(estilo.cor).toMatch(/^#/)
@@ -12,6 +19,7 @@ describe('statusPedido (I18)', () => {
   })
 
   it.each([
+    ['aguardando_pagamento', 'Aguardando pagamento'],
     ['pendente', 'Aguardando confirmação'],
     ['aceito', 'Confirmado'],
     ['recusado', 'Recusado'],

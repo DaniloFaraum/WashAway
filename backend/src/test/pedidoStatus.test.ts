@@ -25,7 +25,7 @@ describe('podeTransicionar', () => {
     ([de, para]) => !VALIDAS.some(([d, p]) => d === de && p === para),
   )
 
-  it('cobre a tabela inteira (5 × 5)', () => {
+  it('cobre a tabela inteira (6 × 6)', () => {
     expect(invalidas).toHaveLength(TODOS.length * TODOS.length - VALIDAS.length)
   })
 
@@ -65,7 +65,7 @@ describe('validarAtualizacaoStatus', () => {
   })
 
   it('recusa status inexistente, ausente ou body inválido', () => {
-    for (const body of [{ status: 'inexistente' }, {}, null, 'aceito', { status: 1 }]) {
+    for (const body of [{ status: 'inexistente' }, { status: 'aguardando_pagamento' }, {}, null, 'aceito', { status: 1 }]) {
       expect(validarAtualizacaoStatus(body)).toMatchObject({ erro: { status: 400, codigo: 'DADOS_INVALIDOS' } })
     }
   })

@@ -32,6 +32,13 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "O WashAway usa as fotos para mostrar o estado de limpeza do veículo.",
+          "cameraPermission": "O WashAway usa a câmera para fotografar o veículo."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#208AEF",

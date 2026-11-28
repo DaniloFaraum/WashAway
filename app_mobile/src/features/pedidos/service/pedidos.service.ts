@@ -28,6 +28,8 @@ const MENSAGENS: Record<string, string> = {
   HORARIO_PASSADO: 'Esse horário já passou. Escolha outra data e hora.',
   VEICULO_NAO_ENCONTRADO: 'Não encontramos esse veículo. Escolha outro.',
   LAVA_RAPIDO_NAO_ENCONTRADO: 'Esse lava-rápido não está mais disponível.',
+  FOTO_INVALIDA: 'Uma das fotos não pôde ser vinculada ao pedido. Envie de novo.',
+  LIMITE_FOTOS: 'Envie no máximo 5 fotos do veículo.',
 }
 
 export async function criarPedido(payload: NovoPedidoPayload): Promise<Pedido> {

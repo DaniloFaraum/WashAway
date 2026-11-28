@@ -6,12 +6,23 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '@/constants/colors';
 import { formatarDataHora } from '@/features/pedidos/dataHora';
+import { GaleriaFotos } from '@/features/pedidos/GaleriaFotos';
+import { MAX_FOTOS_POR_PEDIDO } from '@/features/pedidos/fotosLimites';
+import { escolherDaGaleria, tirarFoto } from '@/features/pedidos/fotosPicker';
 import { pedidoStyles as base } from '@/features/pedidos/pedidoStyles';
+import {
+  adicionarFotoAoPedido,
+  removerFotoDoPedido,
+  substituirFotoDoPedido,
+} from '@/features/pedidos/service/fotos.service';
+import type { FotoDoFluxo } from '@/features/pedidos/useNovoPedido';
 import { atualizarRecusasNaoVistas } from '@/features/pedidos/recusasNaoVistas';
 import { SeloStatus } from '@/features/pedidos/SeloStatus';
+import type { FotoPedido } from '@/features/pedidos/service/fotos.model';
 import type { PedidoCliente } from '@/features/pedidos/service/pedidos.model';
 import { buscarMeuPedido, marcarRecusaVista } from '@/features/pedidos/service/pedidos.service';
 import { formatarPlaca } from '@/features/veiculos/placa';
+import { PERCENTUAL_SINAL, ROTULO_SINAL } from '@/features/pedidos/sinalLimites';
 import { formatarPreco } from '@/utils/formatarPreco';
 
 // Detalhe de um pedido do cliente (I18). Recarrega do backend sempre que abre
@@ -24,6 +35,7 @@ export default function DetalhePedidoScreen() {
   const [pedido, setPedido] = useState<PedidoCliente | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  const [avisoFotos, setAvisoFotos] = useState<string | null>(null);
   const ultimaBusca = useRef(0);
 
   const carregar = useCallback(async () => {
@@ -135,6 +147,33 @@ export default function DetalhePedidoScreen() {
             </View>
           </View>
 
+          {pedido.status !== 'recusado' &&
+            pedido.sinal.status !== 'aprovado' &&
+            pedido.sinal.status !== 'estornado' && (
+            <View style={[styles.destaque, pedido.sinal.status === 'falha' ? styles.destaqueRecusado : styles.destaqueAceito]}>
+              <Ionicons name="card-outline" size={28} color={pedido.sinal.status === 'falha' ? colors.danger : colors.primary} />
+              <View style={styles.destaqueTextos}>
+                <Text style={[styles.destaqueTitulo, { color: pedido.sinal.status === 'falha' ? colors.danger : colors.primary }]}>
+                  {ROTULO_SINAL[pedido.sinal.status]}
+                </Text>
+                <Text style={base.texto}>
+                  Pague o sinal de {formatarPreco(pedido.sinal.valor)} ({PERCENTUAL_SINAL}%) para o lava-rápido iniciar o serviço.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/pedido/sinal',
+                      params: { pedidoId: pedido.id, nome: pedido.lavaRapido.nome, horario: pedido.horario },
+                    })
+                  }
+                  style={[base.botao, styles.acao]}>
+                  <Text style={base.botaoTexto}>Pagar sinal</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+
           <View style={base.cartao}>
             <Text style={base.secaoTitulo}>Lava-rápido</Text>
             <Text style={base.textoForte}>{pedido.lavaRapido.nome || 'Lava-rápido'}</Text>
@@ -159,6 +198,18 @@ export default function DetalhePedidoScreen() {
           )}
 
           <View style={base.cartao}>
+            <Text style={base.secaoTitulo}>Fotos do veículo</Text>
+            {avisoFotos ? <Text style={base.erro}>{avisoFotos}</Text> : null}
+            <GaleriaDoPedido
+              pedidoId={pedido.id}
+              fotos={pedido.fotos}
+              editavel={pedido.status === 'aguardando_pagamento' || pedido.status === 'pendente' || pedido.status === 'aceito'}
+              onAtualizar={() => void carregar()}
+              onAviso={setAvisoFotos}
+            />
+          </View>
+
+          <View style={base.cartao}>
             <Text style={base.secaoTitulo}>Serviços</Text>
             {pedido.servicos.map((servico) => (
               <View key={servico.id} style={base.linha}>
@@ -170,11 +221,87 @@ export default function DetalhePedidoScreen() {
               <Text style={base.textoForte}>Total</Text>
               <Text style={base.textoForte}>{formatarPreco(pedido.precoTotal)}</Text>
             </View>
+            <View style={base.linha}>
+              <Text style={base.detalhe}>Sinal ({PERCENTUAL_SINAL}%)</Text>
+              <Text style={base.detalhe}>
+                {formatarPreco(pedido.sinal.valor)} · {ROTULO_SINAL[pedido.sinal.status]}
+              </Text>
+            </View>
           </View>
         </ScrollView>
       )}
     </SafeAreaView>
   );
+}
+
+function paraFluxo(fotos: FotoPedido[]): FotoDoFluxo[] {
+  return fotos.map((foto) => ({
+    chave: foto.id,
+    id: foto.id,
+    uri: foto.url,
+    url: foto.url,
+    erro: null,
+  }))
+}
+
+function GaleriaDoPedido({
+  pedidoId,
+  fotos,
+  editavel,
+  onAtualizar,
+  onAviso,
+}: {
+  pedidoId: string
+  fotos: FotoPedido[]
+  editavel: boolean
+  onAtualizar: () => void
+  onAviso: (mensagem: string | null) => void
+}) {
+  async function escolher(origem: 'camera' | 'galeria', substituirId?: string) {
+    if (!substituirId && fotos.length >= MAX_FOTOS_POR_PEDIDO) {
+      onAviso(`Envie no máximo ${MAX_FOTOS_POR_PEDIDO} fotos.`)
+      return
+    }
+    const resultado = origem === 'camera' ? await tirarFoto() : await escolherDaGaleria()
+    if ('erro' in resultado) {
+      onAviso(resultado.erro)
+      return
+    }
+    if ('cancelado' in resultado) return
+    try {
+      onAviso(null)
+      if (substituirId) {
+        await substituirFotoDoPedido(pedidoId, substituirId, resultado.asset.uri, resultado.asset.mime, resultado.asset.nome)
+      } else {
+        await adicionarFotoAoPedido(pedidoId, resultado.asset.uri, resultado.asset.mime, resultado.asset.nome)
+      }
+      onAtualizar()
+    } catch (err) {
+      onAviso(err instanceof Error ? err.message : 'Não foi possível enviar a foto.')
+    }
+  }
+
+  async function remover(foto: FotoDoFluxo) {
+    if (!foto.id) return
+    try {
+      onAviso(null)
+      await removerFotoDoPedido(pedidoId, foto.id)
+      onAtualizar()
+    } catch (err) {
+      onAviso(err instanceof Error ? err.message : 'Não foi possível remover a foto.')
+    }
+  }
+
+  return (
+    <GaleriaFotos
+      fotos={paraFluxo(fotos)}
+      editavel={editavel}
+      onCamera={editavel ? () => void escolher('camera') : undefined}
+      onGaleria={editavel ? () => void escolher('galeria') : undefined}
+      onRemover={editavel ? (foto) => void remover(foto) : undefined}
+      onTentarDeNovo={editavel ? (foto) => void escolher('galeria', foto.id ?? undefined) : undefined}
+    />
+  )
 }
 
 const styles = StyleSheet.create({

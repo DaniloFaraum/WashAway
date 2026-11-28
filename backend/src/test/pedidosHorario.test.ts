@@ -81,7 +81,7 @@ describe('POST /pedidos: validação do horário (I20)', () => {
     const response = await postar(emSaoPaulo(segunda, '17:30'))
 
     expect(response.status).toBe(201)
-    expect(response.body).toMatchObject({ status: 'pendente', duracaoMinutos: 30 })
+    expect(response.body).toMatchObject({ status: 'aguardando_pagamento', duracaoMinutos: 30 })
   })
 
   it('começando antes de abrir: 400 "abre às"', async () => {

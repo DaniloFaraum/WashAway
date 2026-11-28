@@ -79,7 +79,7 @@ export default function ServicosScreen() {
   const servicosSelecionados = servicos.filter((s) => selecionados.has(s.id));
   const { totalItens, totalPreco, totalDuracao } = calcularCarrinho(servicosSelecionados);
 
-  // "Avançar" (I13): leva a seleção para o fluxo do pedido (Veículo → Data e hora → Resumo).
+  // "Avançar" (I13/I11): leva a seleção para o fluxo do pedido (Fotos → Veículo → Data e hora → Resumo).
   const avancar = () => {
     if (!id || servicosSelecionados.length === 0) return;
     iniciarNovoPedido(
@@ -92,7 +92,7 @@ export default function ServicosScreen() {
       })),
       horario ?? null,
     );
-    router.push('/pedido/veiculo');
+    router.push('/pedido/fotos');
   };
 
   const visibleCategories = showAllCategories ? categorias : categorias.slice(0, 4);

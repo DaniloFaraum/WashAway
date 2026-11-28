@@ -8,11 +8,13 @@ import {
   criarClienteTeste,
   criarItemServicoTeste,
   criarLavaRapidoTeste,
+  criarPagamentoSinalTeste,
   criarPedidoTeste,
   criarServicoTeste,
   criarVeiculoTeste,
 } from './helpers/factories.js'
 import { limparDadosDeTeste } from './helpers/limpeza.js'
+import { headersWebhookSinal } from './helpers/webhookSinal.js'
 
 const app = createApp()
 
@@ -49,7 +51,10 @@ describe('/pedidos (painel, token de lava-rápido)', () => {
       cliente: { id: expect.any(String), nome: expect.any(String) },
       veiculo: { id: expect.any(String), modelo: expect.any(String), placa: expect.any(String) },
       servicos: [{ nome: 'Lavagem de teste', preco: 50, duracaoMinutos: 30 }],
+      fotos: [],
+      sinal: { status: 'nao_gerado', valor: 10, percentual: 20, metodo: null, transacaoId: null },
     })
+    expect(pedido).not.toHaveProperty('pagamentoSinal')
     expect(pedido.cliente).not.toHaveProperty('email')
     expect(pedido.cliente).not.toHaveProperty('senha')
   })
@@ -82,11 +87,21 @@ describe('/pedidos (painel, token de lava-rápido)', () => {
     expect(response.body.cliente).toHaveProperty('nome')
   })
 
-  it('PATCH segue o fluxo aceito → em_andamento → concluido', async () => {
+  it('PATCH segue o fluxo aceito → em_andamento → concluido quando o sinal está pago', async () => {
     const pedido = await criarPedidoTeste(lavaRapidoId, { status: 'aceito' })
+    await criarPagamentoSinalTeste(pedido.id, { status: 'aprovado', pagoEm: new Date() })
 
     expect((await patch(pedido.id, { status: 'em_andamento' })).body.status).toBe('em_andamento')
     expect((await patch(pedido.id, { status: 'concluido' })).body.status).toBe('concluido')
+  })
+
+  it('PATCH aceito → em_andamento sem sinal pago: 409 SINAL_PENDENTE', async () => {
+    const pedido = await criarPedidoTeste(lavaRapidoId, { status: 'aceito' })
+    const response = await patch(pedido.id, { status: 'em_andamento' })
+
+    expect(response.status).toBe(409)
+    expect(response.body).toEqual({ error: 'O sinal ainda não foi pago.', codigo: 'SINAL_PENDENTE' })
+    expect((await prisma.pedido.findUniqueOrThrow({ where: { id: pedido.id } })).status).toBe('aceito')
   })
 
   it('PATCH recusa com motivo: motivo salvo; GET /pedidos expõe motivo e data', async () => {
@@ -270,7 +285,7 @@ describe('POST /pedidos (cliente logado)', () => {
     return (tokenUsado ? comToken(req, tokenUsado) : req).send(body as object)
   }
 
-  it('201: pedido pendente com total e duração somados no servidor e serviços congelados', async () => {
+  it('201: pedido aguardando pagamento com total e duração somados no servidor e serviços congelados', async () => {
     const horario = daquiA(3)
     const response = await postar(corpo({ horario }))
 
@@ -279,7 +294,7 @@ describe('POST /pedidos (cliente logado)', () => {
       lavaRapidoId,
       clienteId,
       veiculoId,
-      status: 'pendente',
+      status: 'aguardando_pagamento',
       precoTotal: 110.5,
       duracaoMinutos: 55,
       horario: new Date(horario).toISOString(),
@@ -302,7 +317,7 @@ describe('POST /pedidos (cliente logado)', () => {
     )
 
     expect(response.status).toBe(201)
-    expect(response.body).toMatchObject({ clienteId, status: 'pendente', precoTotal: 110.5, duracaoMinutos: 55 })
+    expect(response.body).toMatchObject({ clienteId, status: 'aguardando_pagamento', precoTotal: 110.5, duracaoMinutos: 55 })
     expect(response.body.servicos.map((s: { nome: string }) => s.nome)).toEqual(['Completa', 'Externa'])
   })
 
@@ -412,6 +427,22 @@ describe('POST /pedidos (cliente logado)', () => {
   it('o pedido criado aparece no GET /pedidos só do lava-rápido escolhido, com o nome do cliente', async () => {
     const criado = await postar(corpo())
     expect(criado.status).toBe(201)
+    expect(criado.body.status).toBe('aguardando_pagamento')
+
+    const aindaNao = await comToken(supertest(app).get('/pedidos'), tokenEmpresa)
+    expect(aindaNao.body.find((p: { id: string }) => p.id === criado.body.id)).toBeUndefined()
+
+    const cobranca = await comToken(supertest(app).post(`/clientes/me/pedidos/${criado.body.id}/sinal`), tokenCliente)
+    expect(cobranca.status).toBe(201)
+    const paymentId = `pay-${cobranca.body.preferenceId}`
+    expect(
+      (
+        await supertest(app)
+          .post('/webhooks/mercadopago')
+          .set(headersWebhookSinal(paymentId))
+          .send({ type: 'payment', data: { id: paymentId } })
+      ).status,
+    ).toBe(200)
 
     const daEmpresa = await comToken(supertest(app).get('/pedidos'), tokenEmpresa)
     const daOutra = await comToken(supertest(app).get('/pedidos').query({ lavaRapidoId }), tokenEmpresaB)
@@ -419,6 +450,7 @@ describe('POST /pedidos (cliente logado)', () => {
     expect(daEmpresa.body.find((p: { id: string }) => p.id === criado.body.id)).toMatchObject({
       cliente: { nome: clienteNome },
       precoTotal: 110.5,
+      status: 'pendente',
     })
     expect(daOutra.body.some((p: { id: string }) => p.id === criado.body.id)).toBe(false)
   })

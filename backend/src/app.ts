@@ -22,6 +22,8 @@ import { onboardingRouter } from './modules/onboarding/onboarding.routes.js'
 import { pedidosRouter } from './modules/pedidos/pedidos.routes.js'
 import { servicosRouter } from './modules/servicos/servicos.routes.js'
 import { veiculosRouter } from './modules/veiculos/veiculos.routes.js'
+import { fotosArquivoRouter } from './modules/fotos/fotos.routes.js'
+import { webhookMercadoPagoRouter } from './modules/sinal/sinal.routes.js'
 
 export interface OpcoesApp {
   /** Limite de tentativas de login/cadastro; padrão: env (LIMITE_TENTATIVAS…). */
@@ -38,6 +40,8 @@ export function createApp({
 
   app.use(cors())
   app.use(express.json())
+  app.use('/fotos', fotosArquivoRouter)
+  app.use('/webhooks/mercadopago', webhookMercadoPagoRouter)
 
   // Limite de tentativas (I17): um contador por rota e por app (em memória).
   // Registrado antes dos routers; passa adiante (next) enquanto não estoura.

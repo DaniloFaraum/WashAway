@@ -30,6 +30,12 @@ describe('httpClient#apiFetch', () => {
     expect((fetchMock.mock.calls[0][1]?.headers as Record<string, string>).Authorization).toBeUndefined()
   })
 
+  it('FormData não recebe Content-Type application/json', async () => {
+    const fetchMock = vi.spyOn(global, 'fetch').mockResolvedValue(resposta(201))
+    await apiFetch('/clientes/me/fotos', { method: 'POST', body: new FormData() })
+    expect((fetchMock.mock.calls[0][1]?.headers as Record<string, string>)['Content-Type']).toBeUndefined()
+  })
+
   it('body string ganha Content-Type: application/json', async () => {
     const fetchMock = vi.spyOn(global, 'fetch').mockResolvedValue(resposta(200))
 

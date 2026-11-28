@@ -1,3 +1,4 @@
+import { PedidoStatus } from '@prisma/client'
 import { prisma } from '../../config/prisma.js'
 
 /**
@@ -6,7 +7,7 @@ import { prisma } from '../../config/prisma.js'
  */
 export async function listVeiculos(lavaRapidoId: string) {
   const veiculos = await prisma.veiculo.findMany({
-    where: { pedidos: { some: { lavaRapidoId } } },
+    where: { pedidos: { some: { lavaRapidoId, status: { not: PedidoStatus.aguardando_pagamento } } } },
     select: { id: true, marca: true, modelo: true, cor: true, placa: true },
     orderBy: [{ modelo: 'asc' }, { placa: 'asc' }],
   })

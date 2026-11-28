@@ -1,6 +1,7 @@
 import { PedidoStatus } from '@prisma/client'
 import { estaAberto, type MotivoFechado } from '../horarios/disponibilidade.service.js'
 import { partesLocais } from '../../utils/fusoHorario.js'
+import { validarFotoIds } from '../fotos/fotos.validation.js'
 
 export function isValidStatus(status: unknown): status is PedidoStatus {
   return typeof status === 'string' && (Object.values(PedidoStatus) as string[]).includes(status)
@@ -21,6 +22,8 @@ export type CodigoErroPedido =
   | 'SERVICO_INVALIDO'
   | 'LAVA_RAPIDO_NAO_ENCONTRADO'
   | 'VEICULO_NAO_ENCONTRADO'
+  | 'FOTO_INVALIDA'
+  | 'LIMITE_FOTOS'
 
 export interface ErroPedido {
   status: 400 | 404
@@ -35,6 +38,7 @@ export interface DadosCriacaoPedido {
   veiculoId: string
   servicoIds: string[]
   horario: Date
+  fotoIds: string[]
 }
 
 /** Limite defensivo de serviços por pedido. */
@@ -75,7 +79,7 @@ function dadosInvalidos(error: string): { erro: ErroPedido } {
  * qualquer campo de preço/duração enviado é ignorado — só os campos abaixo são lidos.
  */
 export function validarCriacaoPedido(body: unknown): { erro: ErroPedido } | { dados: DadosCriacaoPedido } {
-  const { lavaRapidoId, veiculoId, servicoIds, horario } = (body ?? {}) as Record<string, unknown>
+  const { lavaRapidoId, veiculoId, servicoIds, horario, fotoIds } = (body ?? {}) as Record<string, unknown>
 
   if (!textoNaoVazio(lavaRapidoId)) return dadosInvalidos('Informe o lava-rápido')
   if (!textoNaoVazio(veiculoId)) return dadosInvalidos('Informe o veículo')
@@ -93,12 +97,18 @@ export function validarCriacaoPedido(body: unknown): { erro: ErroPedido } | { da
     return dadosInvalidos('Data e hora inválidas')
   }
 
+  const fotos = validarFotoIds(fotoIds)
+  if ('codigo' in fotos) {
+    return { erro: { status: 400, error: fotos.error, codigo: fotos.codigo as CodigoErroPedido } }
+  }
+
   return {
     dados: {
       lavaRapidoId: lavaRapidoId.trim(),
       veiculoId: veiculoId.trim(),
       servicoIds: servicoIds as string[],
       horario: new Date(horario),
+      fotoIds: fotos.fotoIds,
     },
   }
 }
