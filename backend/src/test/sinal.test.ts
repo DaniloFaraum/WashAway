@@ -1,8 +1,7 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import supertest from 'supertest'
 import { createApp } from '../app.js'
 import { prisma } from '../config/prisma.js'
-import { limparStubMercadoPago } from '../modules/sinal/mercadopago.provedor.js'
 import { comToken, tokenDeCliente, tokenDeLavaRapido } from './helpers/auth.js'
 import {
   criarClienteTeste,
@@ -241,67 +240,6 @@ describe('pagamento do sinal (I12)', () => {
     expect((await comToken(supertest(app).post(rota(pedidoDoOutroId)), tokenCliente)).status).toBe(404)
     expect((await supertest(app).get(rota(pedidoId))).status).toBe(401)
     expect((await comToken(supertest(app).post(rota(pedidoId)), tokenEmpresa)).status).toBe(403)
-  })
-
-  describe('sem credenciais do Mercado Pago', () => {
-    const tokenAntes = process.env.MERCADOPAGO_ACCESS_TOKEN
-    const ambienteAntes = process.env.NODE_ENV
-
-    afterEach(() => {
-      process.env.MERCADOPAGO_ACCESS_TOKEN = tokenAntes
-      process.env.NODE_ENV = ambienteAntes
-    })
-
-    it('fora de produção usa o checkout sandbox local e o pagamento confirma o pedido', async () => {
-      process.env.MERCADOPAGO_ACCESS_TOKEN = ''
-      const pedido = await criarPedidoTeste(lavaRapidoId, { clienteId, veiculoId, status: 'aguardando_pagamento', precoTotal: 40 })
-
-      const gerado = await comToken(supertest(app).post(rota(pedido.id)), tokenCliente)
-      expect(gerado.status).toBe(201)
-      expect(gerado.body).toMatchObject({ valor: 8, status: 'pendente', metodo: 'checkout_pro' })
-      expect(gerado.body.checkoutUrl).toContain('/webhooks/mercadopago/sandbox-checkout')
-      registrarParaLimpeza('pagamentoSinal', (await prisma.pagamentoSinal.findUniqueOrThrow({ where: { pedidoId: pedido.id } })).id)
-
-      const pagina = await supertest(app).get('/webhooks/mercadopago/sandbox-checkout').query({ preferenceId: gerado.body.preferenceId })
-      expect(pagina.status).toBe(200)
-
-      const pago = await supertest(app)
-        .post('/webhooks/mercadopago/sandbox-checkout')
-        .type('form')
-        .send({ preferenceId: gerado.body.preferenceId })
-      expect(pago.status).toBe(200)
-
-      const depois = await prisma.pedido.findUniqueOrThrow({ where: { id: pedido.id }, include: { pagamentoSinal: true } })
-      expect(depois.status).toBe('pendente')
-      expect(depois.pagamentoSinal?.status).toBe('aprovado')
-    })
-
-    it('em produção responde 503 PROVEDOR_INDISPONIVEL', async () => {
-      process.env.MERCADOPAGO_ACCESS_TOKEN = ''
-      process.env.NODE_ENV = 'production'
-      const pedido = await criarPedidoTeste(lavaRapidoId, { clienteId, veiculoId, status: 'aguardando_pagamento', precoTotal: 40 })
-
-      const gerado = await comToken(supertest(app).post(rota(pedido.id)), tokenCliente)
-      expect(gerado.status).toBe(503)
-      expect(gerado.body.codigo).toBe('PROVEDOR_INDISPONIVEL')
-      expect(await prisma.pagamentoSinal.findUnique({ where: { pedidoId: pedido.id } })).toBeNull()
-    })
-  })
-
-  it('checkout sandbox local continua pagável depois de o backend reiniciar', async () => {
-    const pedido = await criarPedidoTeste(lavaRapidoId, { clienteId, veiculoId, status: 'aguardando_pagamento', precoTotal: 40 })
-    const gerado = await comToken(supertest(app).post(rota(pedido.id)), tokenCliente)
-    expect(gerado.status).toBe(201)
-    registrarParaLimpeza('pagamentoSinal', (await prisma.pagamentoSinal.findUniqueOrThrow({ where: { pedidoId: pedido.id } })).id)
-
-    limparStubMercadoPago()
-
-    const pago = await supertest(app)
-      .post('/webhooks/mercadopago/sandbox-checkout')
-      .type('form')
-      .send({ preferenceId: gerado.body.preferenceId })
-    expect(pago.status).toBe(200)
-    expect((await prisma.pedido.findUniqueOrThrow({ where: { id: pedido.id } })).status).toBe('pendente')
   })
 
   it('total zero: gera já aprovado e aparece no painel', async () => {

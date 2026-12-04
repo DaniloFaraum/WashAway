@@ -109,9 +109,6 @@ export default function PedidoSinalScreen() {
     }
   }
 
-  const sinalExibido = sinal ?? pedido?.sinal ?? null
-  const podeGerar = Boolean(pedido) && (sinalExibido?.status === 'falha' || sinalExibido?.status === 'nao_gerado')
-
   const fotos: FotoDoFluxo[] = (pedido?.fotos ?? []).map((foto) => ({
     chave: foto.id,
     id: foto.id,
@@ -167,13 +164,9 @@ export default function PedidoSinalScreen() {
           <View style={base.cartao}>
             <Text style={base.secaoTitulo}>Sinal ({PERCENTUAL_SINAL}%)</Text>
             <View style={base.linha}>
-              <Text style={base.textoForte}>{formatarPreco(sinalExibido?.valor ?? 0)}</Text>
-              <Text
-                style={[
-                  base.texto,
-                  sinalExibido?.status === 'aprovado' ? styles.ok : sinalExibido?.status === 'falha' ? styles.falha : undefined,
-                ]}>
-                {ROTULO_SINAL[sinalExibido?.status ?? 'nao_gerado']}
+              <Text style={base.textoForte}>{formatarPreco(sinal?.valor ?? 0)}</Text>
+              <Text style={[base.texto, sinal?.status === 'aprovado' ? styles.ok : sinal?.status === 'falha' ? styles.falha : undefined]}>
+                {sinal ? ROTULO_SINAL[sinal.status] : ROTULO_SINAL.nao_gerado}
               </Text>
             </View>
             {sinal?.status === 'pendente' ? (
@@ -202,17 +195,13 @@ export default function PedidoSinalScreen() {
             <Text style={base.botaoTexto}>Pagar no Mercado Pago</Text>
           </Pressable>
         ) : null}
-        {podeGerar ? (
+        {sinal?.status === 'falha' ? (
           <Pressable
             accessibilityRole="button"
             disabled={enviando}
             onPress={() => void novaCobranca()}
             style={[base.botao, enviando && base.botaoDesabilitado]}>
-            {enviando ? (
-              <ActivityIndicator color={colors.white} />
-            ) : (
-              <Text style={base.botaoTexto}>{sinalExibido?.status === 'falha' ? 'Gerar nova cobrança' : 'Tentar de novo'}</Text>
-            )}
+            {enviando ? <ActivityIndicator color={colors.white} /> : <Text style={base.botaoTexto}>Gerar nova cobrança</Text>}
           </Pressable>
         ) : null}
         <Pressable accessibilityRole="button" onPress={() => irParaEnviado()} style={[base.botao, styles.secundario]}>

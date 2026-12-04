@@ -1,7 +1,5 @@
-export const TOKEN_SANDBOX_LOCAL = 'TEST-local'
-
 export function accessTokenMercadoPago(): string {
-  return (process.env.MERCADOPAGO_ACCESS_TOKEN ?? '').trim()
+  return process.env.MERCADOPAGO_ACCESS_TOKEN ?? ''
 }
 
 export function webhookSecretMercadoPago(): string {
@@ -16,13 +14,8 @@ export function apiBaseMercadoPago(): string {
   return (process.env.MERCADOPAGO_API_BASE ?? 'https://api.mercadopago.com').replace(/\/$/, '')
 }
 
-export function semCredenciaisMercadoPago(): boolean {
-  return accessTokenMercadoPago() === ''
-}
-
 export function usarStubMercadoPago(): boolean {
-  if (accessTokenMercadoPago() === TOKEN_SANDBOX_LOCAL) return true
-  return semCredenciaisMercadoPago() && process.env.NODE_ENV !== 'production'
+  return accessTokenMercadoPago() === 'TEST-local'
 }
 
 export function urlNotificacaoMercadoPago(): string {

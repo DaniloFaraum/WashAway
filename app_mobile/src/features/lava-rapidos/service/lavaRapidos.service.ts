@@ -1,9 +1,11 @@
 import { LAVA_RAPIDOS_ROUTES } from './lavaRapidos.routes'
 import { normalizeLavaRapido, type LavaRapido } from './lavaRapidos.model'
-import { urlBaseDaApi } from '@/config/api'
+import { BACKEND_API_BASE_URL } from '@/config/api'
+
+const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? BACKEND_API_BASE_URL
 
 async function request(path: string, options?: RequestInit): Promise<any> {
-  const response = await fetch(`${urlBaseDaApi()}${path}`, options)
+  const response = await fetch(`${BASE_URL}${path}`, options)
   if (!response.ok) {
     throw new Error(`Falha na requisição ${path}: ${response.status}`)
   }
