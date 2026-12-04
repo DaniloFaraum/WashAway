@@ -12,6 +12,7 @@ import ReceiptLongIcon from '@mui/icons-material/ReceiptLong'
 import CleaningServicesIcon from '@mui/icons-material/CleaningServices'
 import EventAvailableIcon from '@mui/icons-material/EventAvailable'
 import DirectionsCarIcon from '@mui/icons-material/DirectionsCar'
+import BarChartIcon from '@mui/icons-material/BarChart'
 import StorefrontIcon from '@mui/icons-material/Storefront'
 import LogoutIcon from '@mui/icons-material/Logout'
 
@@ -20,10 +21,11 @@ const NAV_ITEMS = [
   { label: 'Serviços', path: '/servicos', icon: CleaningServicesIcon },
   { label: 'Disponibilidade', path: '/disponibilidade', icon: EventAvailableIcon },
   { label: 'Veículos', path: '/veiculos', icon: DirectionsCarIcon },
+  { label: 'Relatórios', path: '/relatorios', icon: BarChartIcon },
   { label: 'Minha empresa', path: '/minha-empresa', icon: StorefrontIcon },
 ]
 
-function Sidebar({ onSair, onNavegar }) {
+function Sidebar({ onSair }) {
   const location = useLocation()
 
   return (
@@ -47,7 +49,7 @@ function Sidebar({ onSair, onNavegar }) {
 
           return (
             <ListItem key={label} disablePadding>
-              <ListItemButton component={NavLink} to={path} selected={location.pathname === path} onClick={onNavegar}>
+              <ListItemButton component={NavLink} to={path} selected={location.pathname === path}>
                 <ListItemIcon>
                   <Icon />
                 </ListItemIcon>
@@ -61,12 +63,7 @@ function Sidebar({ onSair, onNavegar }) {
       <Divider />
       <List>
         <ListItem disablePadding>
-          <ListItemButton
-            onClick={() => {
-              onNavegar?.()
-              onSair()
-            }}
-          >
+          <ListItemButton onClick={onSair}>
             <ListItemIcon>
               <LogoutIcon />
             </ListItemIcon>

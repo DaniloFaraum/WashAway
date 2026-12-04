@@ -20,6 +20,8 @@ import { lavaRapidosRouter } from './modules/lava-rapidos/lavaRapidos.routes.js'
 import { authLavaRapidoRouter } from './modules/lava-rapidos/senhas.routes.js'
 import { onboardingRouter } from './modules/onboarding/onboarding.routes.js'
 import { pedidosRouter } from './modules/pedidos/pedidos.routes.js'
+import { relatoriosPlataformaRouter } from './modules/relatorios/relatoriosPlataforma.routes.js'
+import { relatoriosRouter } from './modules/relatorios/relatorios.routes.js'
 import { servicosRouter } from './modules/servicos/servicos.routes.js'
 import { veiculosRouter } from './modules/veiculos/veiculos.routes.js'
 import { fotosArquivoRouter } from './modules/fotos/fotos.routes.js'
@@ -73,6 +75,7 @@ export function createApp({
   app.use('/itensServico', itensServicoRouter)
   app.use('/intercorrencias', intercorrenciasRouter)
   app.use('/veiculos', veiculosRouter)
+  app.use('/relatorios', relatoriosRouter)
   // Conta do cliente do app (I1/I2): cadastro/login públicos, /clientes/me com token.
   app.use('/auth/cliente', authClienteRouter)
   app.use('/clientes', clientesRouter)
@@ -84,6 +87,7 @@ export function createApp({
   // Equipe WashAway (i17-interno-exclusao): login e rotas internas (permissão admin).
   app.use('/auth/interno', authInternoRouter)
   app.use('/interno/solicitacoes-exclusao', solicitacoesExclusaoInternoRouter)
+  app.use('/interno/relatorios', relatoriosPlataformaRouter)
 
   // Express 4.x não repassa rejeição de Promise em handler assíncrono pro
   // middleware de erro sozinho — cada rota usa `asyncHandler` pra chamar

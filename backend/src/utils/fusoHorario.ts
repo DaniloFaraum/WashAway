@@ -38,3 +38,20 @@ export function partesLocais(instante: Date): PartesLocais {
     hora: `${partes.hour}:${partes.minute}`,
   }
 }
+
+function deslocamentoDoFusoMs(instante: Date): number {
+  const { data, hora } = partesLocais(instante)
+  const [ano, mes, dia] = data.split('-').map(Number)
+  const [horas, minutos] = hora.split(':').map(Number)
+  const relogioLocal = Date.UTC(ano, mes - 1, dia, horas, minutos)
+  return relogioLocal - Math.floor(instante.getTime() / 60_000) * 60_000
+}
+
+export function inicioDoDiaLocal(data: string): Date {
+  const [ano, mes, dia] = data.split('-').map(Number)
+  const meiaNoiteUtc = Date.UTC(ano, mes - 1, dia)
+  const primeiro = new Date(meiaNoiteUtc - deslocamentoDoFusoMs(new Date(meiaNoiteUtc)))
+  const segundo = new Date(meiaNoiteUtc - deslocamentoDoFusoMs(primeiro))
+  const candidatos = [primeiro, segundo].sort((a, b) => a.getTime() - b.getTime())
+  return candidatos.find((instante) => partesLocais(instante).data === data) ?? candidatos[1]
+}

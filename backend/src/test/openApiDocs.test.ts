@@ -28,5 +28,7 @@ describe('/api-docs', () => {
     expect(response.body.paths).toHaveProperty('/clientes/me/pedidos/{id}/fotos')
     expect(response.body.paths).toHaveProperty('/clientes/me/pedidos/{id}/sinal')
     expect(response.body.paths).toHaveProperty('/webhooks/mercadopago')
+    expect(response.body.paths).toHaveProperty('/relatorios')
+    expect(response.body.paths).toHaveProperty('/interno/relatorios')
   })
 })

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Image, Platform, type ImageStyle, type StyleProp } from 'react-native'
 
-import { BACKEND_API_BASE_URL } from '@/config/api'
+import { urlBaseDaApi } from '@/config/api'
 import { apiFetch, tokenAtual } from '@/services/httpClient'
 
 type Props = {
@@ -12,7 +12,7 @@ type Props = {
 }
 
 function baseDaApi(): string {
-  return (process.env.EXPO_PUBLIC_API_BASE_URL ?? BACKEND_API_BASE_URL).replace(/\/$/, '')
+  return urlBaseDaApi()
 }
 
 export function caminhoAutenticadoDaFoto(uri: string): string | null {

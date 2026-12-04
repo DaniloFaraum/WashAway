@@ -40,6 +40,10 @@ export function limparStubMercadoPago(): void {
   stubs.clear()
 }
 
+function pedidoIdDoPagamentoStub(paymentId: string): string | null {
+  return /^pay-pref-(.+)-\d+$/.exec(paymentId)?.[1] ?? null
+}
+
 async function chamarApi(caminho: string, init: RequestInit = {}): Promise<Response> {
   const token = accessTokenMercadoPago()
   if (!token) throw new FalhaProvedor('Credenciais do Mercado Pago ausentes.')
@@ -105,13 +109,14 @@ export async function criarPreferenciaCheckout(pedidoId: string, valor: number, 
 export async function consultarPagamento(paymentId: string): Promise<PagamentoProvedor> {
   if (usarStubMercadoPago()) {
     const stub = stubs.get(paymentId)
-    if (!stub) throw new FalhaProvedor('Pagamento não encontrado no sandbox local.')
-    stub.status = 'approved'
+    const pedidoId = stub?.pedidoId ?? pedidoIdDoPagamentoStub(paymentId)
+    if (!pedidoId) throw new FalhaProvedor('Pagamento não encontrado no sandbox local.')
+    if (stub) stub.status = 'approved'
     return {
-      id: stub.paymentId,
-      status: stub.status,
-      externalReference: stub.pedidoId,
-      transactionAmount: stub.valor,
+      id: stub?.paymentId ?? paymentId,
+      status: 'approved',
+      externalReference: pedidoId,
+      transactionAmount: stub?.valor ?? 0,
     }
   }
 

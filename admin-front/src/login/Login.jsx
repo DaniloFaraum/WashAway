@@ -21,7 +21,7 @@ function montarAddress({ logradouro, numero, bairro, cidade, estado, cep }) {
   return `${logradouro}, ${numero} - ${bairro}, ${cidade} - ${estado}, CEP ${cep}`
 }
 
-function Login({ onEntrar, onCadastrar, aviso = null }) {
+function Login({ onEntrar, onEntrarInterno, onCadastrar, aviso = null }) {
   const [modo, setModo] = useState('entrar')
   const [name, setName] = useState('')
   const [cep, setCep] = useState('')
@@ -37,6 +37,7 @@ function Login({ onEntrar, onCadastrar, aviso = null }) {
   const [confirmarSenha, setConfirmarSenha] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [esqueciSenha, setEsqueciSenha] = useState(false)
+  const [equipe, setEquipe] = useState(false)
   const { toast, showToast, closeToast } = useToast()
 
   async function handleBuscarCep() {
@@ -60,6 +61,18 @@ function Login({ onEntrar, onCadastrar, aviso = null }) {
       showToast('Não foi possível buscar o CEP agora — preencha o endereço manualmente.', 'error')
     } finally {
       setBuscandoCep(false)
+    }
+  }
+
+  async function handleEntrarEquipe(event) {
+    event.preventDefault()
+    setEnviando(true)
+    try {
+      await onEntrarInterno({ email: email.trim(), senha })
+    } catch (err) {
+      showToast(err.message, 'error')
+    } finally {
+      setEnviando(false)
     }
   }
 
@@ -109,6 +122,38 @@ function Login({ onEntrar, onCadastrar, aviso = null }) {
 
           {esqueciSenha ? (
             <EsqueciSenha onVoltar={() => setEsqueciSenha(false)} onErro={(mensagem) => showToast(mensagem, 'error')} />
+          ) : equipe ? (
+            <Box component="form" onSubmit={handleEntrarEquipe}>
+              <Stack spacing={2}>
+                <Typography variant="body2" color="text.secondary">
+                  Acesso da equipe WashAway, com o e-mail e a senha do administrador.
+                </Typography>
+                <TextField
+                  label="E-mail"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                  fullWidth
+                  autoComplete="username"
+                />
+                <TextField
+                  label="Senha"
+                  type="password"
+                  value={senha}
+                  onChange={(event) => setSenha(event.target.value)}
+                  required
+                  fullWidth
+                  autoComplete="current-password"
+                />
+                <Button type="submit" variant="contained" size="large" disabled={enviando}>
+                  Entrar
+                </Button>
+                <Link component="button" type="button" variant="body2" onClick={() => setEquipe(false)} sx={{ alignSelf: 'center' }}>
+                  Sou dono de lava-rápido
+                </Link>
+              </Stack>
+            </Box>
           ) : (
             <>
               <Tabs value={modo} onChange={(_, value) => setModo(value)} variant="fullWidth" sx={{ mb: 3 }}>
@@ -134,7 +179,7 @@ function Login({ onEntrar, onCadastrar, aviso = null }) {
                           onChange={(event) => setCep(event.target.value.replace(/\D/g, ''))}
                           required
                           fullWidth
-                          slotProps={{ htmlInput: { maxLength: 8, inputMode: 'numeric' } }}
+                          inputProps={{ maxLength: 8, inputMode: 'numeric' }}
                           helperText="Só números, 8 dígitos"
                         />
                         <Button
@@ -195,7 +240,7 @@ function Login({ onEntrar, onCadastrar, aviso = null }) {
                     onChange={(event) => setCnpj(event.target.value.replace(/\D/g, ''))}
                     required
                     fullWidth
-                    slotProps={{ htmlInput: { maxLength: 14, inputMode: 'numeric' } }}
+                    inputProps={{ maxLength: 14, inputMode: 'numeric' }}
                     helperText="Só números, 14 dígitos"
                   />
 
@@ -248,9 +293,14 @@ function Login({ onEntrar, onCadastrar, aviso = null }) {
                   </Button>
 
                   {modo === 'entrar' && (
-                    <Link component="button" type="button" variant="body2" onClick={() => setEsqueciSenha(true)} sx={{ alignSelf: 'center' }}>
-                      Esqueci minha senha
-                    </Link>
+                    <>
+                      <Link component="button" type="button" variant="body2" onClick={() => setEsqueciSenha(true)} sx={{ alignSelf: 'center' }}>
+                        Esqueci minha senha
+                      </Link>
+                      <Link component="button" type="button" variant="body2" onClick={() => setEquipe(true)} sx={{ alignSelf: 'center' }}>
+                        Entrar como equipe WashAway
+                      </Link>
+                    </>
                   )}
                 </Stack>
               </Box>

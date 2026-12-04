@@ -1,6 +1,6 @@
 import { PedidoStatus } from '@prisma/client'
 import { prisma } from '../../config/prisma.js'
-import { accessTokenMercadoPago } from './mercadopago.config.js'
+import { semCredenciaisMercadoPago, usarStubMercadoPago } from './mercadopago.config.js'
 import {
   consultarPagamento,
   criarPreferenciaCheckout,
@@ -71,7 +71,7 @@ export async function gerarCobranca(clienteId: string, pedidoId: string, agora: 
     return { ok: true, sinal: paraSinalPublico(pedido.id, pedido.precoTotal, pagamento), criado: true }
   }
 
-  if (!accessTokenMercadoPago()) {
+  if (semCredenciaisMercadoPago() && !usarStubMercadoPago()) {
     return {
       ok: false,
       erro: erroSinal('PROVEDOR_INDISPONIVEL', 'Pagamento do sinal indisponível: configure as credenciais do Mercado Pago.', 503),
@@ -102,6 +102,13 @@ export async function gerarCobranca(clienteId: string, pedidoId: string, agora: 
     : await prisma.pagamentoSinal.create({ data: { pedidoId: pedido.id, ...data } })
 
   return { ok: true, sinal: paraSinalPublico(pedido.id, pedido.precoTotal, pagamento), criado: true }
+}
+
+export function buscarCobrancaPorPreferencia(preferenceId: string) {
+  return prisma.pagamentoSinal.findFirst({
+    where: { preferenceId },
+    select: { valor: true, status: true },
+  })
 }
 
 export async function processarNotificacaoPagamento(paymentId: string, agora: Date = new Date()): Promise<void> {

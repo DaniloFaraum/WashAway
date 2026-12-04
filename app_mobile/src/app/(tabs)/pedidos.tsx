@@ -101,7 +101,7 @@ export default function MeusPedidosScreen() {
           contentContainerStyle={[base.conteudo, styles.topoConteudo]}
           refreshControl={atualizar}
           stickySectionHeadersEnabled={false}
-          ListHeaderComponent={erro ? <Text style={base.erro}>{erro}</Text> : null}
+          ListHeaderComponent={erro ? <Text style={base.erro}>{erro}</Text> : undefined}
           renderSectionHeader={({ section }) => (
             <Text style={[base.secaoTitulo, styles.secao]}>
               {section.titulo} ({section.data.length})

@@ -59,6 +59,7 @@ const rotasDeGestao: [Metodo, () => string, Record<string, unknown>?][] = [
   ['post', () => '/intercorrencias', { data: '2026-12-30', motivo: 'X', diaInteiro: true }],
   ['patch', () => `/intercorrencias/${intercorrenciaB}`, { reaberta: true }],
   ['get', () => '/veiculos'],
+  ['get', () => '/relatorios?periodo=mes'],
 ]
 
 function chamar(metodo: Metodo, caminho: string, body?: Record<string, unknown>) {

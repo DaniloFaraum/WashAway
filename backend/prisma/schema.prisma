@@ -28,6 +28,10 @@ model LavaRapido {
   image        String
   latitude     Float
   longitude    Float
+  // I16 (administrador da plataforma): "empresas cadastradas" conta quem já
+  // existia até o fim do período. Empresas antigas recebem, na migration, a
+  // data do aceite do contrato ou a do primeiro pedido.
+  criadoEm     DateTime @default(now())
   pedidos      Pedido[]
   servicos     Servico[]
   intercorrencias Intercorrencia[]

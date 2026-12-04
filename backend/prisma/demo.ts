@@ -4,6 +4,8 @@ import bcrypt from 'bcryptjs'
 import { garantirInternoDemo, INTERNO_DEMO } from './internoExemplo.js'
 import { criarHorariosSeNaoTiver, HORARIO_ESTENDIDO, HORARIO_PADRAO, HORARIO_TODOS_OS_DIAS, type DiaExemplo } from './horariosExemplo.js'
 import { criarPedidoExemplo, garantirClienteExemplo, type ClienteExemplo } from './pedidosExemplo.js'
+import { somarDias } from '../src/modules/relatorios/periodo.js'
+import { inicioDoDiaLocal, partesLocais } from '../src/utils/fusoHorario.js'
 
 // Dados de demonstração para apresentação. Diferente do seed.ts, este script
 // NUNCA apaga nada: só insere, e pula toda empresa cujo CNPJ já existe — pode
@@ -321,6 +323,35 @@ const PEDIDOS_MEUS_PEDIDOS_DEMO: PedidoMeusPedidosDemo[] = [
   { placa: 'RIO2A18', servicos: ['Lavagem express'], horario: '2026-10-10T08:30:00-03:00', status: 'concluido' },
 ]
 
+type PedidoRelatorioDemo = Omit<PedidoDemo, 'horario'> & { diasAtras: number; hora: string }
+const CNPJ_RELATORIOS_DEMO = '45123987000110'
+const DIAS_QUE_CONTAM_COMO_HISTORICO_RECENTE = 7
+const PEDIDOS_RELATORIOS_DEMO: PedidoRelatorioDemo[] = [
+  { diasAtras: -1, hora: '10:00', placa: 'KLM1N66', servicos: ['Lavagem express'], status: 'pendente' },
+  { diasAtras: -1, hora: '14:00', placa: 'POL0V12', servicos: ['Completa + cera'], status: 'aceito' },
+  { diasAtras: 0, hora: '08:00', placa: 'QWE2C45', servicos: ['Lavagem express'], status: 'concluido' },
+  { diasAtras: 0, hora: '10:00', placa: 'RTY5K32', servicos: ['Lavagem completa'], status: 'em_andamento' },
+  { diasAtras: 1, hora: '09:00', placa: 'FTR4B21', servicos: ['Lavagem completa'], status: 'concluido' },
+  { diasAtras: 1, hora: '11:00', placa: 'MNO3P71', servicos: ['Lavagem express'], status: 'concluido' },
+  { diasAtras: 1, hora: '15:00', placa: 'PQR6S09', servicos: ['Polimento técnico'], status: 'recusado', motivoRecusa: 'Agenda de polimento cheia nesse dia.' },
+  { diasAtras: 2, hora: '10:00', placa: 'TOR0F55', servicos: ['Higienização interna'], status: 'concluido' },
+  { diasAtras: 4, hora: '09:30', placa: 'BRA2E19', servicos: ['Completa + cera'], status: 'concluido' },
+  { diasAtras: 4, hora: '13:00', placa: 'ONX2C77', servicos: ['Lavagem completa'], status: 'concluido' },
+  { diasAtras: 6, hora: '08:30', placa: 'GHI7J88', servicos: ['Lavagem express'], status: 'concluido' },
+  { diasAtras: 9, hora: '10:00', placa: 'RIO2A18', servicos: ['Lavagem completa'], status: 'concluido' },
+  { diasAtras: 9, hora: '14:00', placa: 'UVW8X14', servicos: ['Polimento técnico'], status: 'concluido' },
+  { diasAtras: 13, hora: '11:00', placa: 'PQR6S09', servicos: ['Completa + cera'], status: 'concluido' },
+  { diasAtras: 17, hora: '09:00', placa: 'SWF4T44', servicos: ['Lavagem completa'], status: 'concluido' },
+  { diasAtras: 24, hora: '15:00', placa: 'QWE2C45', servicos: ['Higienização interna'], status: 'concluido' },
+  { diasAtras: 33, hora: '10:00', placa: 'ONX2C77', servicos: ['Lavagem express'], status: 'concluido' },
+  { diasAtras: 45, hora: '09:00', placa: 'RTY5K32', servicos: ['Completa + cera'], status: 'concluido' },
+]
+
+function horarioLocal(data: string, hora: string): Date {
+  const [horas, minutos] = hora.split(':').map(Number)
+  return new Date(inicioDoDiaLocal(data).getTime() + (horas * 60 + minutos) * 60_000)
+}
+
 function fotos(placa: string, quantidade = 0) {
   return Array.from({ length: quantidade }, (_, i) => `https://placehold.co/400x300?text=${placa}+foto+${i + 1}`)
 }
@@ -447,6 +478,36 @@ async function main() {
       novos += 1
     }
     if (novos > 0) console.log(`+ ${novos} pedido(s) de "Meus pedidos" para mariana@exemplo.com`)
+  }
+
+  const lavaJatoRelatorios = await prisma.lavaRapido.findUnique({ where: { cnpj: CNPJ_RELATORIOS_DEMO } })
+  if (lavaJatoRelatorios) {
+    const hoje = partesLocais(new Date()).data
+    const concluidosRecentes = await prisma.pedido.count({
+      where: {
+        lavaRapidoId: lavaJatoRelatorios.id,
+        status: 'concluido',
+        horario: { gte: inicioDoDiaLocal(somarDias(hoje, -DIAS_QUE_CONTAM_COMO_HISTORICO_RECENTE)) },
+      },
+    })
+    if (concluidosRecentes === 0) {
+      for (const pedido of PEDIDOS_RELATORIOS_DEMO) {
+        const dono = donoDaPlaca.get(pedido.placa)
+        if (!dono) throw new Error(`Placa ${pedido.placa} não é de nenhum cliente de CLIENTES_DEMO`)
+        await criarPedidoExemplo(prisma, {
+          lavaRapidoId: lavaJatoRelatorios.id,
+          clienteId: dono.clienteId,
+          veiculoId: dono.veiculoId,
+          servicos: pedido.servicos,
+          horario: horarioLocal(somarDias(hoje, -pedido.diasAtras), pedido.hora),
+          status: pedido.status,
+          motivoRecusa: pedido.motivoRecusa,
+        })
+      }
+      console.log(`+ ${PEDIDOS_RELATORIOS_DEMO.length} pedido(s) recentes para os relatórios de ${lavaJatoRelatorios.name}`)
+    } else {
+      console.log(`- ${lavaJatoRelatorios.name}: já tem pedido concluído nos últimos ${DIAS_QUE_CONTAM_COMO_HISTORICO_RECENTE} dias, pedidos recentes dos relatórios não recriados`)
+    }
   }
 
   const contrato = await prisma.contrato.findFirst({ where: { vigente: true } })

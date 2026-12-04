@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react'
 import {
   getEmpresaLogadaId,
+  getInternoSalvo,
   getSolicitacaoOnboardingId,
+  getTipoSessao,
   getToken,
   limparSessao,
   limparSolicitacaoOnboarding,
-  setEmpresaLogadaId,
+  salvarSessaoEmpresa,
+  salvarSessaoInterno,
   setSolicitacaoOnboardingId,
-  setToken,
 } from './sessao.storage.js'
 import { entrar, getLavaRapido } from './service/lavaRapidos.service.js'
+import { entrarInterno } from './service/internos.service.js'
 import { aceitarContrato, getSolicitacao, solicitar } from './service/onboarding.service.js'
 import { reabrirIntercorrencia } from './service/intercorrencias.service.js'
 import { trocarSenha, TrocaDeSenhaExpiradaError } from './service/senhas.service.js'
@@ -25,7 +28,9 @@ export const MENSAGEM_SESSAO_EXPIRADA = 'Sua sessão expirou. Entre de novo.'
  *   avisoSessao: string | null,
  *   trocaDeSenhaObrigatoria: boolean,
  *   empresaEmTrocaDeSenha: import('./service/lavaRapidos.model.js').LavaRapido | null,
+ *   internoLogado: import('./service/internos.model.js').Interno | null,
  *   entrar: (credenciais: { cnpj: string, senha: string }) => Promise<void>,
+ *   entrarInterno: (credenciais: { email: string, senha: string }) => Promise<void>,
  *   cadastrar: (dados: { name: string, address?: string, cnpj: string, email: string, senha: string }) => Promise<void>,
  *   aceitarContrato: () => Promise<void>,
  *   definirNovaSenha: (novaSenha: string) => Promise<void>,
@@ -38,6 +43,7 @@ export const MENSAGEM_SESSAO_EXPIRADA = 'Sua sessão expirou. Entre de novo.'
  */
 export function useSessaoEmpresa() {
   const [empresaLogada, setEmpresaLogada] = useState(null)
+  const [internoLogado, setInternoLogado] = useState(null)
   const [solicitacaoPendente, setSolicitacaoPendente] = useState(null)
   const [loading, setLoading] = useState(true)
   const [avisoSessao, setAvisoSessao] = useState(null)
@@ -50,12 +56,24 @@ export function useSessaoEmpresa() {
     definirAoExpirarSessao(() => {
       limparSessao()
       setEmpresaLogada(null)
+      setInternoLogado(null)
       setAvisoSessao(MENSAGEM_SESSAO_EXPIRADA)
     })
     return () => definirAoExpirarSessao(null)
   }, [])
 
   useEffect(() => {
+    if (getTipoSessao() === 'interno' && getToken()) {
+      const interno = getInternoSalvo()
+      if (interno?.permissoes.includes('admin')) {
+        setInternoLogado(interno)
+      } else {
+        limparSessao()
+      }
+      setLoading(false)
+      return
+    }
+
     const empresaId = getEmpresaLogadaId()
     // Sessão de antes do I17 (sem token) não vale mais: precisa entrar de novo.
     if (empresaId && getToken()) {
@@ -88,10 +106,21 @@ export function useSessaoEmpresa() {
 
   /** @param {import('./service/lavaRapidos.model.js').SessaoEmpresa} sessao */
   function abrirSessao({ token, empresa }) {
-    setToken(token)
-    setEmpresaLogadaId(empresa.id)
+    salvarSessaoEmpresa(token, empresa.id)
     setAvisoSessao(null)
+    setInternoLogado(null)
     setEmpresaLogada(empresa)
+  }
+
+  async function handleEntrarInterno(credenciais) {
+    const sessao = await entrarInterno(credenciais)
+    if (!sessao.interno.permissoes.includes('admin')) {
+      throw new Error('Esta conta não administra a plataforma.')
+    }
+    salvarSessaoInterno(sessao.token, sessao.interno)
+    setAvisoSessao(null)
+    setEmpresaLogada(null)
+    setInternoLogado(sessao.interno)
   }
 
   async function handleEntrar(credenciais) {
@@ -146,6 +175,7 @@ export function useSessaoEmpresa() {
     limparSessao()
     setAvisoSessao(null)
     setEmpresaLogada(null)
+    setInternoLogado(null)
   }
 
   async function reabrir() {
@@ -162,12 +192,14 @@ export function useSessaoEmpresa() {
 
   return {
     empresaLogada,
+    internoLogado,
     solicitacaoPendente,
     loading,
     avisoSessao,
     trocaDeSenhaObrigatoria: trocaDeSenha !== null,
     empresaEmTrocaDeSenha: trocaDeSenha?.empresa ?? null,
     entrar: handleEntrar,
+    entrarInterno: handleEntrarInterno,
     cadastrar: handleCadastrar,
     aceitarContrato: handleAceitarContrato,
     definirNovaSenha,

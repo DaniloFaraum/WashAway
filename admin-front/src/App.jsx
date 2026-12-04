@@ -2,7 +2,6 @@ import { Routes, Route } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import CircularProgress from '@mui/material/CircularProgress'
 import AppShell from './components/layout/AppShell.jsx'
-import NaoEncontrado from './components/layout/NaoEncontrado.jsx'
 import Login from './login/Login.jsx'
 import OnboardingContrato from './login/OnboardingContrato.jsx'
 import DefinirNovaSenha from './login/DefinirNovaSenha.jsx'
@@ -11,11 +10,15 @@ import PainelPedidos from './pages/painel-pedidos/PainelPedidos.jsx'
 import Servicos from './pages/servicos/Servicos.jsx'
 import Disponibilidade from './pages/disponibilidade/Disponibilidade.jsx'
 import Veiculos from './pages/veiculos/Veiculos.jsx'
+import Relatorios from './pages/relatorios/Relatorios.jsx'
 import MinhaEmpresa from './pages/minha-empresa/MinhaEmpresa.jsx'
+import Plataforma from './pages/plataforma/Plataforma.jsx'
+import PlataformaShell from './pages/plataforma/PlataformaShell.jsx'
 
 function App() {
   const {
     empresaLogada,
+    internoLogado,
     solicitacaoPendente,
     loading,
     avisoSessao,
@@ -24,6 +27,7 @@ function App() {
     definirNovaSenha,
     cancelarTrocaDeSenha,
     entrar,
+    entrarInterno,
     cadastrar,
     aceitarContrato,
     cancelarOnboarding,
@@ -61,8 +65,16 @@ function App() {
     )
   }
 
+  if (internoLogado) {
+    return (
+      <PlataformaShell interno={internoLogado} onSair={sair}>
+        <Plataforma />
+      </PlataformaShell>
+    )
+  }
+
   if (!empresaLogada) {
-    return <Login onEntrar={entrar} onCadastrar={cadastrar} aviso={avisoSessao} />
+    return <Login onEntrar={entrar} onEntrarInterno={entrarInterno} onCadastrar={cadastrar} aviso={avisoSessao} />
   }
 
   return (
@@ -72,8 +84,8 @@ function App() {
         <Route path="/servicos" element={<Servicos />} />
         <Route path="/disponibilidade" element={<Disponibilidade empresaLogada={empresaLogada} onHorarioSalvo={recarregarEmpresa} />} />
         <Route path="/veiculos" element={<Veiculos />} />
+        <Route path="/relatorios" element={<Relatorios />} />
         <Route path="/minha-empresa" element={<MinhaEmpresa empresaLogada={empresaLogada} />} />
-        <Route path="*" element={<NaoEncontrado />} />
       </Routes>
     </AppShell>
   )

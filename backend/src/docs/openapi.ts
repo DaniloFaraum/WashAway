@@ -20,6 +20,7 @@ const lavaRapidoSchema = {
     image: { type: 'string' },
     latitude: { type: 'number' },
     longitude: { type: 'number' },
+    criadoEm: { type: 'string', format: 'date-time', description: 'Quando a empresa passou a existir (I16).' },
   },
 }
 
@@ -268,7 +269,7 @@ const itemServicoSchema = {
 
 const dadosServicoProperties = {
   nome: { type: 'string', maxLength: 60 },
-  preco: { type: 'number', exclusiveMinimum: 0, maximum: 5000, multipleOf: 0.01, description: 'Em reais, no máximo R$ 5.000,00 e até 2 casas decimais.' },
+  preco: { type: 'number', exclusiveMinimum: 0 },
   itemIds: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'Ids de itens ativos do catálogo (GET /itensServico), sem repetição.' },
 }
 
@@ -281,6 +282,54 @@ const veiculoSchema = {
     modelo: { type: 'string' },
     cor: { type: 'string' },
     placa: { type: 'string' },
+  },
+}
+
+const relatorioSchema = {
+  type: 'object',
+  description:
+    'Números do lava-rápido no período (painel, I16). O pedido entra no período pelo `horario` (data do atendimento), em hora de São Paulo. Pedidos `aguardando_pagamento` não entram em nenhum número.',
+  properties: {
+    periodo: { type: 'string', enum: ['dia', 'semana', 'mes', 'trimestre'] },
+    dataInicio: { type: 'string', example: '2026-12-01', description: 'Primeiro dia do período (inclusive), YYYY-MM-DD.' },
+    dataFim: { type: 'string', example: '2026-12-31', description: 'Último dia do período (inclusive), YYYY-MM-DD.' },
+    inicio: { type: 'string', format: 'date-time', description: 'Início do período (inclusive).' },
+    fim: { type: 'string', format: 'date-time', description: 'Fim do período (exclusive).' },
+    faturamento: { type: 'number', example: 505.4, description: 'Soma do `precoTotal` dos pedidos `concluido`, arredondada em centavos.' },
+    totalPedidos: { type: 'integer' },
+    pedidosPorStatus: {
+      type: 'object',
+      properties: {
+        pendente: { type: 'integer' },
+        aceito: { type: 'integer' },
+        recusado: { type: 'integer' },
+        em_andamento: { type: 'integer' },
+        concluido: { type: 'integer' },
+      },
+    },
+    clientes: { type: 'integer', description: 'Clientes distintos com pedido não recusado no período.' },
+    clientesRecorrentes: {
+      type: 'integer',
+      description: 'Dos clientes do período, quantos já somam 2 ou mais pedidos não recusados neste lava-rápido até o fim do período.',
+    },
+  },
+}
+
+const relatorioPlataformaSchema = {
+  type: 'object',
+  description:
+    'Números de toda a plataforma no período (administrador interno, I16). Cadastrados: contas criadas antes do fim do período. Ativos: quem teve pedido no período, sem recusados e sem `aguardando_pagamento`. Faturamento: soma do `precoTotal` dos pedidos `concluido` de todas as empresas.',
+  properties: {
+    periodo: { type: 'string', enum: ['dia', 'semana', 'mes', 'trimestre'] },
+    dataInicio: { type: 'string', example: '2026-10-01' },
+    dataFim: { type: 'string', example: '2026-12-31' },
+    inicio: { type: 'string', format: 'date-time' },
+    fim: { type: 'string', format: 'date-time' },
+    clientesCadastrados: { type: 'integer' },
+    clientesAtivos: { type: 'integer' },
+    empresasCadastradas: { type: 'integer' },
+    empresasAtivas: { type: 'integer' },
+    faturamento: { type: 'number', example: 1930 },
   },
 }
 
@@ -502,6 +551,8 @@ export const openApiDocument = {
       ItemServico: itemServicoSchema,
       Intercorrencia: intercorrenciaSchema,
       Veiculo: veiculoSchema,
+      Relatorio: relatorioSchema,
+      RelatorioPlataforma: relatorioPlataformaSchema,
       Contrato: contratoSchema,
       SolicitacaoOnboarding: solicitacaoOnboardingSchema,
       Cliente: clienteSchema,
@@ -1023,6 +1074,30 @@ export const openApiDocument = {
         },
       },
     },
+    '/interno/relatorios': {
+      get: {
+        tags: ['interno'],
+        summary: 'Clientes, empresas e faturamento de toda a plataforma num período (I16)',
+        description:
+          'Só o usuário interno com permissão `admin`. O período é o mesmo de `GET /relatorios` (dia, semana de segunda a domingo, mês ou trimestre civil, hora de São Paulo). `?lavaRapidoId=` é ignorado: a resposta junta todas as empresas.',
+        security: segurancaInterna,
+        parameters: [
+          { name: 'periodo', in: 'query', required: true, schema: { type: 'string', enum: ['dia', 'semana', 'mes', 'trimestre'] } },
+          {
+            name: 'data',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', example: '2026-12-04' },
+            description: 'Dia de referência (YYYY-MM-DD). Padrão: hoje.',
+          },
+        ],
+        responses: {
+          200: { description: 'Números do período.', content: { 'application/json': { schema: { $ref: '#/components/schemas/RelatorioPlataforma' } } } },
+          400: { description: '`periodo` ausente/desconhecido ou `data` fora do formato/inexistente; mensagem em `error`.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
+          ...erroAutenticacaoInterna,
+        },
+      },
+    },
     '/interno/solicitacoes-exclusao': {
       get: {
         tags: ['interno'],
@@ -1244,7 +1319,6 @@ export const openApiDocument = {
         responses: {
           201: { description: 'Criado.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Servico' } } } },
           400: { description: 'Body inválido ou itens inexistentes/inativos no catálogo (`itemIdsInvalidos`).', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
-          409: { description: 'Já existe outro serviço da empresa com esse nome (sem diferenciar maiúsculas).', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
           ...erroAutenticacaoPainel,
         },
       },
@@ -1266,7 +1340,6 @@ export const openApiDocument = {
         responses: {
           200: { description: 'Atualizado.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Servico' } } } },
           400: { description: 'Body inválido ou itens inexistentes/inativos no catálogo (`itemIdsInvalidos`).', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
-          409: { description: 'Já existe outro serviço da empresa com esse nome (sem diferenciar maiúsculas).', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
           404: { description: 'Serviço não encontrado ou de outra empresa.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
           ...erroAutenticacaoPainel,
         },
@@ -1346,39 +1419,21 @@ export const openApiDocument = {
     '/intercorrencias/{id}': {
       patch: {
         tags: ['intercorrencias'],
-        summary: 'Reabre manualmente (reverte o fechamento automático do isOpen) ou edita o fechamento (painel)',
-        description:
-          'Dois usos. `{ reaberta: true }` reabre: a intercorrência deixa de contar no isOpen. Os mesmos campos do POST (data, motivo, diaInteiro e, se parcial, horaInicio/horaFim) editam o fechamento; dia inteiro limpa o período. Intercorrência já reaberta não pode ser editada (409): cadastre um novo fechamento.',
+        summary: 'Reabre manualmente (reverte o fechamento automático do isOpen) (painel)',
         security: segurancaPainel,
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         requestBody: {
           required: true,
           content: {
             'application/json': {
-              schema: {
-                oneOf: [
-                  { type: 'object', required: ['reaberta'], properties: { reaberta: { type: 'boolean', enum: [true] } } },
-                  {
-                    type: 'object',
-                    required: ['data', 'motivo', 'diaInteiro'],
-                    properties: {
-                      data: { type: 'string', example: '2026-10-12' },
-                      motivo: { type: 'string' },
-                      diaInteiro: { type: 'boolean' },
-                      horaInicio: { type: 'string', example: '14:00' },
-                      horaFim: { type: 'string', example: '16:00' },
-                    },
-                  },
-                ],
-              },
+              schema: { type: 'object', required: ['reaberta'], properties: { reaberta: { type: 'boolean', enum: [true] } } },
             },
           },
         },
         responses: {
-          200: { description: 'Reaberta ou editada.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Intercorrencia' } } } },
-          400: { description: 'body inválido — envie { reaberta: true } ou os campos da intercorrência.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
+          200: { description: 'Reaberta.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Intercorrencia' } } } },
+          400: { description: 'body inválido — só aceita { reaberta: true }.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
           404: { description: 'Intercorrência não encontrada ou de outra empresa.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
-          409: { description: 'Edição de uma intercorrência já reaberta.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
           ...erroAutenticacaoPainel,
         },
       },
@@ -1390,6 +1445,30 @@ export const openApiDocument = {
         security: segurancaPainel,
         responses: {
           200: { description: 'Veículos distintos dos pedidos da empresa (relação Pedido → Veiculo).', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Veiculo' } } } } },
+          ...erroAutenticacaoPainel,
+        },
+      },
+    },
+    '/relatorios': {
+      get: {
+        tags: ['relatorios'],
+        summary: 'Faturamento, pedidos por status e clientes da empresa do token num período (painel, I16)',
+        description:
+          'A empresa vem do token; `?lavaRapidoId=` é ignorado. O período é o de calendário que contém `data`: o dia, a semana (segunda a domingo), o mês ou o trimestre civil.',
+        security: segurancaPainel,
+        parameters: [
+          { name: 'periodo', in: 'query', required: true, schema: { type: 'string', enum: ['dia', 'semana', 'mes', 'trimestre'] } },
+          {
+            name: 'data',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', example: '2026-12-04' },
+            description: 'Dia de referência (YYYY-MM-DD, hora de São Paulo). Padrão: hoje.',
+          },
+        ],
+        responses: {
+          200: { description: 'Números do período.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Relatorio' } } } },
+          400: { description: '`periodo` ausente/desconhecido ou `data` fora do formato/inexistente; mensagem em `error`.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } } },
           ...erroAutenticacaoPainel,
         },
       },

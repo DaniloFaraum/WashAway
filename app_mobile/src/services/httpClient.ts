@@ -1,4 +1,4 @@
-import { BACKEND_API_BASE_URL } from '@/config/api'
+import { urlBaseDaApi } from '@/config/api'
 
 // Cliente HTTP compartilhado das rotas do back-end (I2). Rotas autenticadas do
 // cliente (I3, I13, I18…) usam `apiFetch`:
@@ -8,8 +8,6 @@ import { BACKEND_API_BASE_URL } from '@/config/api'
 //   "Sua sessão expirou";
 // - falha de rede vira `ErroRede` (mensagem pronta pra tela).
 // Devolve o `Response` cru: cada service decide o que fazer com cada status.
-
-const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? BACKEND_API_BASE_URL
 
 export class ErroRede extends Error {
   constructor() {
@@ -62,7 +60,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
 
   let response: Response
   try {
-    response = await fetch(`${BASE_URL}${path}`, { ...init, headers })
+    response = await fetch(`${urlBaseDaApi()}${path}`, { ...init, headers })
   } catch {
     throw new ErroRede()
   }
