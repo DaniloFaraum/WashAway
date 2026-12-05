@@ -1,3 +1,4 @@
+import path from 'node:path'
 import cors from 'cors'
 import type { NextFunction, Request, Response } from 'express'
 import express from 'express'
@@ -42,6 +43,8 @@ export function createApp({
 
   app.use(cors())
   app.use(express.json())
+  // Imagens públicas da demo (lava-rápidos e carros), em backend/public — ver prisma/popular.ts.
+  app.use('/media', express.static(path.resolve(process.cwd(), 'public')))
   app.use('/fotos', fotosArquivoRouter)
   app.use('/webhooks/mercadopago', webhookMercadoPagoRouter)
 

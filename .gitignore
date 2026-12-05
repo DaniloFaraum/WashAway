@@ -8,3 +8,6 @@ backend/uploads/
 # venv e cache do worker de e-mail (scripts/)
 scripts/.venv/
 __pycache__/
+
+# estado do start.sh (pids e logs)
+.run/
